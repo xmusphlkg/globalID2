@@ -1,5 +1,5 @@
 import type { MapPoint, MonitoringProduct, SiteIndex } from '../../utils/situationTypes.ts';
-import { ageDays, DEFAULT_FILTERS, deduplicatePoints, filterPoints, sortPoints, latestMatchingPlaces, situationPlaceKey, type Filters, type WindowKey } from './model.ts';
+import { ageDays, canonicalPlacePart, DEFAULT_FILTERS, deduplicatePoints, filterPoints, sortPoints, latestMatchingPlaces, outbreaksWithAnimal, situationPlaceKey, type Filters, type WindowKey } from './model.ts';
 
 
 export type Selection = { kind: 'place'; id: string } | { kind: 'country'; code: string } | null;
@@ -44,11 +44,12 @@ export function applyDeepLinks(
     window: !windowParam && match && ageDays(match.published_date, asOf) > 30 ? 'all' : nextWindow,
   };
   const candidates = completeIndex ? latestMatchingPlaces(points, asOf, filters) : deduplicatePoints(sortPoints(filterPoints(points, filters, asOf), asOf));
+  const animalOutbreaks = outbreaksWithAnimal(points);
   const selected = match && (candidates.find(point => point.alert_id === match.alert_id)
     ?? (completeIndex && filterPoints([match], filters, asOf).length
-      && candidates.some(point => situationPlaceKey(point) === situationPlaceKey(match)) ? match : undefined)
+      && candidates.some(point => situationPlaceKey(point, animalOutbreaks) === situationPlaceKey(match, animalOutbreaks)) ? match : undefined)
     ?? candidates.find(point => point.outbreak_id === match.outbreak_id
-      && point.country_code === match.country_code && point.admin_area === match.admin_area
+      && point.country_code === match.country_code && canonicalPlacePart(point) === canonicalPlacePart(match)
       && point.published_date === match.published_date));
   return {
     filters,

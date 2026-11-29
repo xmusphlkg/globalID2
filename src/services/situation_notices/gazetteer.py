@@ -106,3 +106,24 @@ def locate(country_code: str | None, admin_area: str | None) -> Location | None:
     # "Kerala State, Kozhikode district": the city sits inside the state, keep the city.
     found = {outer for outer in found if not any(_inside(inner, outer) for inner in found)}
     return next(iter(found)) if len(found) == 1 else None
+
+
+def canonical_area(country_code: str | None, admin_area: str | None) -> str:
+    """Stable identity for one ``admin_area`` within a country.
+
+    Strips accents, punctuation and generic administrative words, and maps
+    single-part gazetteer aliases (for example ``Nord-Kivu`` and ``North Kivu``)
+    to one key while keeping distinct sub-areas separated.
+    """
+
+    if not admin_area or not str(admin_area).strip():
+        return ""
+    parts = [normalize(part) for part in _SEPARATORS.split(str(admin_area))]
+    parts = [part for part in parts if part]
+    if not parts:
+        return ""
+    if len(parts) == 1 and country_code:
+        location = locate(country_code, admin_area)
+        if location is not None:
+            return f"loc:{location.precision}:{location.lat:.4f},{location.lng:.4f}"
+    return " | ".join(parts)

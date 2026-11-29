@@ -14,11 +14,9 @@ operations dashboard, and an Astro public site.
 - [Control center](docs/control-center/README.md): operators, API, deployment and troubleshooting.
 - [Changelog](CHANGELOG.md): version history.
 
-## Version 0.21.2
+## Version 0.21.3
 
-Regional trend charts support multi-region comparisons, shared selections and PNG export.
-The release also updates US weekly surveillance curves and Brazilian HIV and AIDS
-notification totals. See the [changelog](CHANGELOG.md) for details.
+Situation maps group repeated notices by place and reporting period. See the [changelog](CHANGELOG.md) for details.
 
 ## Previous publication work
 

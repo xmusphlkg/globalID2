@@ -2,6 +2,14 @@
 
 This file records release-level changes to the GIDS application and its data operations. Public-facing multilingual notes are also available in the website Changelog.
 
+## [0.21.3] - 2026-11-29
+
+### Improved
+
+- Group repeated situation notices by location, host and reporting period on the map and timeline.
+- Align situation notice exports and home page summaries with reporting-period information.
+- Refresh weekly literature review records for weeks 47 and 48.
+
 ## [0.21.2] - 2026-11-27
 
 ### Added

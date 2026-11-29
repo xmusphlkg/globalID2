@@ -57,11 +57,20 @@ def situation_home_summary(mapping: dict) -> dict:
     rows.sort(key=lambda p: str(p.get('alert_id') or ''))
     rows.sort(key=lambda p: p['published_date'], reverse=True)
     normalize = lambda s: ' '.join(unicodedata.normalize('NFKC', s or '').strip().split()).lower()
+    outbreaks_with_animal = {
+        row.get('outbreak_id') or row.get('alert_id')
+        for row in rows
+        if (row.get('host_type') or 'unknown') == 'animal'
+    }
     seen, ids = set(), set()
     for row in rows:
-        key = (row.get('outbreak_id') or row.get('alert_id'), row.get('disease_id') or normalize(row.get('disease_label')),
-               row.get('country_code'), normalize(row.get('admin_area')), row.get('published_date'), row.get('status'),
-               row.get('host_type') or 'unknown', normalize(row.get('host_species')))
+        ob_key = row.get('outbreak_id') or row.get('alert_id')
+        host_type = row.get('host_type') or 'unknown'
+        host_key = ('human_or_unknown', '') if ob_key not in outbreaks_with_animal and host_type in ('human', 'unknown') else (host_type, normalize(row.get('host_species')))
+        area_key = row.get('place_key') or normalize(row.get('admin_area'))
+        key = (ob_key, row.get('disease_id') or normalize(row.get('disease_label')),
+               row.get('country_code'), area_key, row.get('published_date'), row.get('status'),
+               *host_key)
         if row.get('alert_id') in ids or key in seen:
             continue
         ids.add(row.get('alert_id'))

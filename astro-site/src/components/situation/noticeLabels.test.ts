@@ -21,6 +21,10 @@ test('all locales distinguish people, animals and records without a confirmed un
     assert.notDeepEqual(countLabels({}, locale), countLabels(human, locale));
     assert.deepEqual(countLabels({ host_type: 'animal', count_unit: 'people' }, locale), countLabels({}, locale));
     assert.match(hostLabel(animal, locale), /wild birds/);
+    assert.ok(hostLabel(human, locale).length > 0);
+    assert.equal(hostLabel({}, locale), '');
+    assert.equal(hostLabel({ host_type: 'unknown' }, locale), '');
+    assert.doesNotMatch(countLabels({}, locale).cases, /unspecified|未明确|non précisée/i);
     const record = { ...animal, cases: 383, deaths: 29, count_basis: null, as_of: null } as SituationAlertRecord;
     const line = countsLine(record, locale);
     assert.ok(line.includes('383') && line.includes('29'));

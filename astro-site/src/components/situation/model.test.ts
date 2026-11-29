@@ -266,6 +266,95 @@ test('multiple incident intervals and undated month evidence cannot use an annua
   assert.equal(deduplicateAlerts(rows).length, rows.length);
 });
 
+test('dated point-in-time reports from different agencies merge when figures and as_of match', () => {
+  const ecdc = alert('ecdc', {
+    source_id: 'ecdc_events', published_date: '2026-11-19', as_of: '2026-10-20',
+    country_code: 'NG', admin_area: null, status: 'imported', cases: 1, deaths: null,
+    host_type: 'unknown', count_unit: 'unknown',
+    quote: 'On 20 October 2026, one confirmed case of Ebola disease was reported in Nigeria.',
+  });
+  const ecdcHuman = alert('ecdc-h', {
+    source_id: 'ecdc_events', published_date: '2026-11-26', as_of: '2026-10-20',
+    country_code: 'NG', admin_area: null, status: 'imported', cases: 1, deaths: null,
+    host_type: 'human', count_unit: 'people',
+    quote: 'On 20 October 2026, an Ebola case was reported in Nigeria. The person was evacuated.',
+  });
+  const groups = deduplicateAlerts([ecdc, ecdcHuman]);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].alert_id, 'ecdc-h');
+  assert.equal(groups[0].reports.length, 2);
+});
+
+test('annual cumulative phrasing (Since January YYYY / In YYYY) and undated verbatim echoes consolidate', () => {
+  const chikOct = alert('chik-oct', {
+    published_date: '2026-11-05', as_of: '2026-09-30', cases: 18, deaths: null, count_basis: 'total',
+    quote: 'Guatemala: In 2026, 18 CHIKVD case have been reported in the country.',
+  });
+  const chikNov = alert('chik-nov', {
+    published_date: '2026-11-26', as_of: '2026-10-31', cases: 18, deaths: null, count_basis: 'total',
+    quote: 'Guatemala: In 2026, 18 CHIKVD cases have been reported in the country.',
+  });
+  const chikGroups = deduplicateAlerts([chikOct, chikNov]);
+  assert.equal(chikGroups.length, 1);
+  assert.equal(chikGroups[0].reports.length, 2);
+
+  const frDated = alert('fr-1', {
+    published_date: '2026-11-13', as_of: '2026-06-24', cases: 1, deaths: null, status: 'imported',
+    quote: 'On 24 June, the Ministry of Health in France reported a first positive case of Ebola.',
+  });
+  const frUndated = alert('fr-2', {
+    published_date: '2026-11-26', as_of: null, cases: 1, deaths: null, status: 'imported',
+    quote: 'On 24 June, the Ministry of Health in France reported a first positive case of Ebola.',
+  });
+  const frGroups = deduplicateAlerts([frDated, frUndated]);
+  assert.equal(frGroups.length, 1);
+  assert.equal(frGroups[0].reports.length, 2);
+});
+
+test('admin_area spelling variants and non-animal human/unknown alerts collapse to one place marker', () => {
+  const rows = [
+    alert('ituri-1', { published_date: '2026-11-04', admin_area: 'Ituri Province', host_type: 'unknown' }),
+    alert('ituri-2', { published_date: '2026-11-26', admin_area: 'Ituri', host_type: 'unknown' }),
+    alert('nk-1', { published_date: '2026-11-06', admin_area: 'Nord Kivu', host_type: 'unknown' }),
+    alert('nk-2', { published_date: '2026-11-26', admin_area: 'Nord-Kivu', host_type: 'human', count_unit: 'people' }),
+  ];
+  const base = { disease: '', country: '', source: '', window: 'all' } as const;
+  const places = latestMatchingPlaces(rows, '2026-11-28', base);
+  assert.deepEqual(places.map(p => p.alert_id).sort(), ['ituri-2', 'nk-2']);
+});
+
+test('same-month incident ranges, epi-week annual totals and undated dated-quote repeats consolidate', () => {
+  const my1 = alert('my-1', {
+    published_date: '2026-10-14', as_of: '2026-08-29', cases: 2585, deaths: 2, count_basis: null,
+    quote: 'In epidemiological week 34 (23 to 29 August 2026), 2 585 new dengue cases were reported.',
+  });
+  const my2 = alert('my-2', {
+    published_date: '2026-10-28', as_of: '2026-08-29', cases: 2585, deaths: 2, count_basis: null,
+    quote: 'Between 23 to 29 August 2026, 2 585 new dengue cases and two deaths were recorded.',
+  });
+  assert.equal(deduplicateAlerts([my1, my2]).length, 1);
+
+  const vn1 = alert('vn-1', {
+    published_date: '2026-10-28', as_of: '2026-10-25', cases: 166507, deaths: 21, count_basis: 'total',
+    quote: 'As of epidemiological week 43 of 2026, a total of 166 507 cases, including 21 deaths, have been reported.',
+  });
+  const vn2 = alert('vn-2', {
+    published_date: '2026-11-05', as_of: null, cases: 166507, deaths: 21, count_basis: 'total',
+    quote: 'By week 43, 166 507 cases and 21 deaths had been reported in 2026.',
+  });
+  assert.equal(deduplicateAlerts([vn1, vn2]).length, 1);
+
+  const gn1 = alert('gn-1', {
+    published_date: '2026-09-30', as_of: null, cases: 1, deaths: 0,
+    quote: 'On 4 June 2025, a new Mpox case was confirmed in Guinea involving a 38-year-old.',
+  });
+  const gn2 = alert('gn-2', {
+    published_date: '2026-10-11', as_of: null, cases: 1, deaths: 0,
+    quote: 'On 4 June 2025, a new Mpox case was confirmed in Guinea involving a 38-year-old.',
+  });
+  assert.equal(deduplicateAlerts([gn1, gn2]).length, 1);
+});
+
 test('anchors use the largest landmass and points in one country fan out', () => {
   const world = {
     features: [

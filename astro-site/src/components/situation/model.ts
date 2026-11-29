@@ -68,15 +68,72 @@ export function filterPoints<T extends FilterablePoint>(points: T[], filters: Fi
 
 const normalized = (value: string | null | undefined) => (value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 
+const GENERIC_AREA_WORDS = new Set(
+  'province provinces provincia region regions state states district districts oblast county city prefecture governorate department departement territory division municipality commune urban health zone area areas autonomous sar regional town the of'.split(' '),
+);
+const AREA_SEPARATORS = /\s*(?:[,;/:()]|\s&\s|\s-\s|\band\b|\bet\b)\s*/i;
+
+/** Accent-, hyphen- and generic-word-stripped form of an admin_area for cross-report matching. */
+export function normalizeAdminArea(value: string | null | undefined): string {
+  const raw = (value ?? '').trim();
+  if (!raw) return '';
+  const parts = raw
+    .split(AREA_SEPARATORS)
+    .map(part =>
+      part
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(word => word && !GENERIC_AREA_WORDS.has(word))
+        .join(' '),
+    )
+    .filter(Boolean);
+  return parts.join(' | ');
+}
+
+/** Prefer exported gazetteer place_key when present; otherwise fall back to text normalization. */
+export function canonicalPlacePart(point: Pick<MapPoint, 'admin_area' | 'place_key'>): string {
+  return point.place_key || normalizeAdminArea(point.admin_area);
+}
+
+/** Outbreak IDs that contain at least one explicit animal alert (so unknown stays isolated). */
+export function outbreaksWithAnimal(
+  points: ReadonlyArray<Pick<MapPoint, 'outbreak_id' | 'alert_id' | 'host_type'>>,
+): Set<string> {
+  const out = new Set<string>();
+  for (const point of points) {
+    if ((point.host_type ?? 'unknown') === 'animal') {
+      out.add(point.outbreak_id || point.alert_id);
+    }
+  }
+  return out;
+}
+
+function hostIdentity(
+  point: Pick<MapPoint, 'outbreak_id' | 'alert_id' | 'host_type' | 'host_species'>,
+  animalOutbreaks?: ReadonlySet<string>,
+): [string, string] {
+  const host = point.host_type ?? 'unknown';
+  const obKey = point.outbreak_id || point.alert_id;
+  if (animalOutbreaks && !animalOutbreaks.has(obKey) && host !== 'animal') {
+    return ['human_or_unknown', ''];
+  }
+  return [host, normalized(point.host_species)];
+}
+
 /** A marker represents a place in an outbreak, even if several feeds repeat it. */
 export function deduplicatePoints(points: MapPoint[]): MapPoint[] {
+  const animalOutbreaks = outbreaksWithAnimal(points);
   const seen = new Set<string>();
   const ids = new Set<string>();
   return points.filter(point => {
     const key = JSON.stringify([
       point.outbreak_id || point.alert_id, point.disease_id || normalized(point.disease_label),
-      point.country_code, normalized(point.admin_area), point.published_date, point.status,
-      point.host_type ?? 'unknown', normalized(point.host_species),
+      point.country_code, canonicalPlacePart(point), point.published_date, point.status,
+      ...hostIdentity(point, animalOutbreaks),
     ]);
     if (ids.has(point.alert_id) || seen.has(key)) return false;
     ids.add(point.alert_id);
@@ -91,24 +148,37 @@ export function visibleSituationPoints(points: MapPoint[], asOf: string, filters
 }
 
 /** Stable outbreak/place identity, independent of the reporting channel or date. */
-export function situationPlaceKey(point: MapPoint): string {
+export function situationPlaceKey(point: MapPoint, animalOutbreaks?: ReadonlySet<string>): string {
   return JSON.stringify([
     point.outbreak_id || point.alert_id,
     point.disease_id || normalized(point.disease_label),
-    point.country_code.toUpperCase(), normalized(point.admin_area),
-    point.host_type ?? 'unknown', normalized(point.host_species),
+    point.country_code.toUpperCase(), canonicalPlacePart(point),
+    ...hostIdentity(point, animalOutbreaks),
   ]);
 }
 
 /** Filter complete history first, then draw the latest matching report of each place. */
 export function latestMatchingPlaces(points: MapPoint[], asOf: string, filters: Filters = DEFAULT_FILTERS): MapPoint[] {
+  const matched = sortPoints(filterPoints(points, filters, asOf), asOf);
+  const animalOutbreaks = outbreaksWithAnimal(matched);
   const places = new Map<string, MapPoint>();
-  for (const point of sortPoints(filterPoints(points, filters, asOf), asOf)) {
-    const key = situationPlaceKey(point);
-    if (!places.has(key)) places.set(key, point);
+  for (const point of matched) {
+    const key = situationPlaceKey(point, animalOutbreaks);
+    const existing = places.get(key);
+    if (!existing) {
+      places.set(key, point);
+    } else if (
+      point.published_date === existing.published_date
+      && (existing.host_type ?? 'unknown') === 'unknown'
+      && (point.host_type ?? 'unknown') !== 'unknown'
+    ) {
+      places.set(key, point);
+    }
   }
   return [...places.values()];
 }
+
+const RELATIVE_TIME_PHRASE = /\b(?:last|past|this week|this month|this year|previous update|yesterday|today|daily|weekly|monthly)\b/;
 
 export type AlertGroup = SituationAlertRecord & { reports: SituationAlertRecord[] };
 
@@ -120,6 +190,23 @@ export type AlertGroup = SituationAlertRecord & { reports: SituationAlertRecord[
  * grouping so source and time facets also scope the retained report links.
  */
 export function deduplicateAlerts(alerts: SituationAlertRecord[], preferredId?: string): AlertGroup[] {
+  const animalOutbreaks = outbreaksWithAnimal(alerts);
+  // If weekly reports repeat the exact same quote and figures, sometimes omitting
+  // `as_of`, map a unique dated reading of that quote to anchor the undated echoes.
+  const quoteAsOf = new Map<string, string | null>();
+  for (const alert of alerts) {
+    if (!alert.as_of || !alert.quote?.trim()) continue;
+    const [hostBucket, hostSpecies] = hostIdentity(alert, animalOutbreaks);
+    const qKey = JSON.stringify([
+      alert.outbreak_id || alert.notice_id || alert.alert_id,
+      alert.disease_id || normalized(alert.disease_label), alert.country_code,
+      canonicalPlacePart(alert), alert.status, hostBucket, hostSpecies,
+      alert.cases, alert.deaths, normalized(alert.quote),
+    ]);
+    const prev = quoteAsOf.get(qKey);
+    if (prev === undefined) quoteAsOf.set(qKey, alert.as_of);
+    else if (prev !== alert.as_of) quoteAsOf.set(qKey, null);
+  }
   const groups = new Map<string, AlertGroup>();
   const ids = new Set<string>();
   for (const alert of alerts) {
@@ -128,20 +215,32 @@ export function deduplicateAlerts(alerts: SituationAlertRecord[], preferredId?: 
     const hasFigures = alert.cases != null || alert.deaths != null;
     const resolution = resolveReportingPeriod(alert);
     const period = resolution.period;
+    const [hostBucket, hostSpecies] = hostIdentity(alert, animalOutbreaks);
+    const anchoredAsOf = alert.as_of ?? (alert.quote?.trim()
+      ? quoteAsOf.get(JSON.stringify([
+        alert.outbreak_id || alert.notice_id || alert.alert_id,
+        alert.disease_id || normalized(alert.disease_label), alert.country_code,
+        canonicalPlacePart(alert), alert.status, hostBucket, hostSpecies,
+        alert.cases, alert.deaths, normalized(alert.quote),
+      ])) ?? null
+      : null);
     const periodKey = resolution.invalid ? ['invalid-period', alert.alert_id]
       : period?.kind === 'cumulative' ? ['cumulative', period.start]
       : period?.kind === 'incident' ? ['incident', period.start, period.end]
-      : ['as-of', alert.as_of || alert.published_date, resolution.unresolved ?? ''];
+      : !anchoredAsOf && alert.quote?.trim() && !RELATIVE_TIME_PHRASE.test(normalized(alert.quote))
+        ? ['quote-no-asof', normalized(alert.quote)]
+        : ['as-of', anchoredAsOf || alert.published_date, resolution.unresolved ?? ''];
     const evidence = hasFigures
       ? ['figures', alert.cases, alert.deaths]
       : alert.quote?.trim()
         ? ['quote', normalized(alert.quote)]
         : ['report', alert.notice_id || alert.url || alert.alert_id];
+    const unitKey = hostBucket === 'human_or_unknown' ? 'people_or_unknown' : (alert.count_unit ?? 'unknown');
     const key = JSON.stringify([
       alert.outbreak_id || alert.notice_id || alert.alert_id,
       alert.disease_id || normalized(alert.disease_label), alert.country_code,
-      normalized(alert.admin_area), alert.status,
-      alert.host_type ?? 'unknown', normalized(alert.host_species), alert.count_unit ?? 'unknown',
+      canonicalPlacePart(alert), alert.status,
+      hostBucket, hostSpecies, unitKey,
       periodKey,
       // Sources can describe the same annual laboratory-confirmed total as
       // "total" or "confirmed". Suspected and probable counts stay separate.
@@ -155,8 +254,12 @@ export function deduplicateAlerts(alerts: SituationAlertRecord[], preferredId?: 
     } else {
       const reports = [...existing.reports, alert];
       const newer = alert.published_date > existing.published_date;
-      const preferredTie = alert.published_date === existing.published_date && alert.alert_id === preferredId;
-      groups.set(key, { ...(newer || preferredTie ? alert : existing), reports });
+      const sameDay = alert.published_date === existing.published_date;
+      const preferredTie = sameDay && alert.alert_id === preferredId;
+      const explicitHostTie = sameDay && existing.alert_id !== preferredId
+        && (existing.host_type ?? 'unknown') === 'unknown'
+        && (alert.host_type ?? 'unknown') !== 'unknown';
+      groups.set(key, { ...(newer || preferredTie || explicitHostTie ? alert : existing), reports });
     }
   }
   return [...groups.values()];

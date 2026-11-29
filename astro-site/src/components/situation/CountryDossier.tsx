@@ -56,7 +56,7 @@ export function FusionCard({ locale, point, site }: { locale: Locale; point: Map
   return (
     <div className="sit-fusion">
       <h3>{copy.surveillanceHeading}</h3>
-      <p>{hostLabel(point, locale)}</p>
+      {hostLabel(point, locale) && <p>{hostLabel(point, locale)}</p>}
       {glance ? (
         <SeriesRow glance={glance} locale={locale} />
       ) : seriesWithheldForHost ? (
@@ -140,7 +140,7 @@ export function CountryDossier({
                     <span className="sit-item-main">
                       <strong>{diseaseName(point, locale)}</strong>
                       <span>{placeLabel(point, countryName(point, locale))}</span>
-                      <span>{hostLabel(point, locale)}</span>
+                      {hostLabel(point, locale) && <span>{hostLabel(point, locale)}</span>}
                     </span>
                     <span className="sit-item-meta">
                       <span className={`sit-status sit-status-${point.status}`}>{STATUS_LABELS[point.status][locale]}</span>

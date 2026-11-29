@@ -77,6 +77,16 @@ def test_a_patients_poultry_exposure_does_not_establish_an_animal_case():
     assert any("host not supported" in note for note in notes)
 
 
+def test_equids_and_healthcare_worker_quotes_are_supported_hosts():
+    equid_quote = "Outbreaks among equids have been reported in Kenya."
+    (equid,), notes = clean(alert(equid_quote, cases=None, host_type="animal", host_species="equids",
+                                  host_evidence="equids", count_unit="unknown"))
+    assert notes == [] and equid["host_type"] == "animal" and equid["host_species"] == "equids"
+    hcw_quote = "Two healthcare workers in Kenya tested positive."
+    (hcw,), notes = clean(alert(hcw_quote, cases=2, host_type="human", host_evidence="healthcare workers", count_unit="people"))
+    assert notes == [] and hcw["host_type"] == "human" and hcw["count_unit"] == "people"
+
+
 def test_legacy_alert_id_remains_stable_but_explicit_hosts_and_species_are_distinct():
     legacy = alert_id("n1", "D014", "KE", None)
     assert legacy == alert_id("n1", "D014", "KE", None, "unknown")

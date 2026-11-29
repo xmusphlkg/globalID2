@@ -47,6 +47,7 @@ export interface SituationAlertRecord extends HostMetadata {
   country_name_en: string;
   country_name_zh: string | null;
   admin_area: string | null;
+  place_key?: string | null;
   status: AlertStatus;
   cases: number | null;
   deaths: number | null;
@@ -90,6 +91,7 @@ export interface MapMarker extends HostMetadata {
   country_name_en: string;
   country_name_zh?: string | null;
   admin_area?: string | null;
+  place_key?: string | null;
   /** Present when `admin_area` resolved to one place; absent means "use the country anchor". */
   lat?: number;
   lng?: number;

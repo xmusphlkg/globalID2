@@ -7,6 +7,7 @@ import { useSituationData } from './useSituationData';
 import { pick as translate, countryLabel } from '../../lib/surveillance-presentation';
 import type { Locale, OutbreakFile, OutbreakSummary, WeeklyChange } from '../../utils/situationTypes';
 import { monthOfWeek, weekOfDay, monthTotals } from './archive-model';
+import { deduplicateAlerts } from './model';
 
 type WeekDetails = WeeklyChange & { outbreaks?: OutbreakSummary[] };
 function ArchiveOutbreak({ outbreak, period, locale }: { outbreak: OutbreakSummary; period: string; locale: Locale }) {
@@ -27,14 +28,17 @@ function ArchiveOutbreak({ outbreak, period, locale }: { outbreak: OutbreakSumma
     <p className="text-xs mt-2 text-[rgb(var(--text-muted))]">{pick('First reported', '首次报告', 'Premier signalement')} {formatDay(outbreak.first_published, locale)} · <a className="underline" href={`${prefix}/situation/?outbreak=${encodeURIComponent(outbreak.outbreak_id)}`}>{pick('Show on map', '在地图中显示', 'Afficher sur la carte')}</a></p>
     {error && <p role="status">{pick('Details are unavailable.', '详情暂不可用。', 'Détails indisponibles.')} <button className="underline" onClick={load}>{pick('Retry', '重试', 'Réessayer')}</button></p>}
     {loading && <p role="status">{<GIDSLoader language={locale} compact />}</p>}
-    <ul className="mt-3 space-y-3">{(file?.alerts ?? []).filter(alert => weekOfDay(alert.published_date) === period).map(alert => <li className="border-t pt-3" key={alert.alert_id}>
-      <strong>{alert.admin_area ? `${alert.admin_area}, ` : ''}{countryName(alert, locale)}</strong> · {formatDay(alert.published_date, locale)} · {STATUS_LABELS[alert.status]?.[locale] ?? alert.status}
-      <p>{hostLabel(alert, locale)}</p>
-      {countsLine(alert, locale) && <p>{countsLine(alert, locale)}</p>}
-      {alertSummary(alert, locale) && <p className="text-sm">{alertSummary(alert, locale)}</p>}
-      {alert.quote && <blockquote className="text-sm italic">{alert.quote}</blockquote>}
-      <a className="underline text-sm" href={alert.url} target="_blank" rel="noopener noreferrer">{sourceLabel(alert, locale)}</a>
-    </li>)}</ul>
+    <ul className="mt-3 space-y-3">{deduplicateAlerts((file?.alerts ?? []).filter(alert => weekOfDay(alert.published_date) === period)).map(alert => {
+      const reports = alert.reports.filter((report, index, items) => items.findIndex(item => item.source_id === report.source_id && item.url === report.url) === index);
+      return <li className="border-t pt-3" key={alert.alert_id}>
+        <strong>{alert.admin_area ? `${alert.admin_area}, ` : ''}{countryName(alert, locale)}</strong> · {formatDay(alert.published_date, locale)} · {STATUS_LABELS[alert.status]?.[locale] ?? alert.status}
+        {hostLabel(alert, locale) && <p>{hostLabel(alert, locale)}</p>}
+        {countsLine(alert, locale) && <p>{countsLine(alert, locale)}</p>}
+        {alertSummary(alert, locale) && <p className="text-sm">{alertSummary(alert, locale)}</p>}
+        {alert.quote && <blockquote className="text-sm italic">{alert.quote}</blockquote>}
+        <div className="flex flex-wrap gap-3 text-sm">{reports.map(report => <a key={report.alert_id} className="underline" href={report.url} target="_blank" rel="noopener noreferrer">{sourceLabel(report, locale)}</a>)}</div>
+      </li>;
+    })}</ul>
   </details>;
 }
 

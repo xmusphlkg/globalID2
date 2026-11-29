@@ -3,6 +3,20 @@ export type { ChangeKind, ChangelogSection, ChangelogRelease } from '../lib/chan
 
 export const changelogReleases: ChangelogRelease[] = [
   {
+    version: '0.21.3', date: '2026-11-29',
+    titleEn: 'Clearer situation maps and reporting periods',
+    titleZh: '疫情地图与通报统计时段更新',
+    titleFr: 'Cartes de surveillance et périodes de déclaration',
+    summaryEn: 'Maps and timelines group repeated notices for the same place and reporting period.',
+    summaryZh: '地图和时间线按地点和统计时段归并重复通报。',
+    summaryFr: 'Les cartes et les chronologies regroupent les avis répétés pour un même lieu et une même période.',
+    sections: [{ kind: 'improved', labelEn: 'Improved', labelZh: '改进', labelFr: 'Améliorations', items: [{
+      en: 'Group spelling variants of place names and distinguish incident counts from cumulative totals.',
+      zh: '归并同一地点的不同拼写，并区分时段新增数和累计数。',
+      fr: 'Regroupement des variantes de noms de lieux et distinction entre les nouveaux cas et les totaux cumulés.',
+    }] }],
+  },
+  {
     version: '0.21.2', date: '2026-11-27',
     titleEn: 'Regional trend comparisons and surveillance totals',
     titleZh: '多地区趋势对比与监测病例汇总',

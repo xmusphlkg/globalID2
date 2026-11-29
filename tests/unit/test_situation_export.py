@@ -135,6 +135,44 @@ def test_latest_per_place_keeps_the_newest_alert_of_each_outbreak_and_place():
     assert [p["alert_id"] for p in points] == ["new-ke", "other-outbreak", "ke-nairobi", "cd"]
 
 
+def test_latest_per_place_consolidates_area_aliases_and_non_animal_human_unknown():
+    records = [
+        {**_rec("nk-1", "2026-11-06", country="CD", area="Nord Kivu"), "host_type": "unknown", "cases": 2593, "quote": "Nord Kivu"},
+        {**_rec("nk-2", "2026-11-26", country="CD", area="Nord-Kivu"), "host_type": "unknown", "cases": 3181, "quote": "Nord-Kivu"},
+        {**_rec("nk-3", "2026-10-02", country="CD", area="North Kivu"), "host_type": "unknown", "cases": 1570, "quote": "North Kivu"},
+        {**_rec("ituri-1", "2026-11-04", country="CD", area="Ituri Province"), "host_type": "unknown", "cases": None, "quote": "Ituri"},
+        {**_rec("ituri-2", "2026-11-26", country="CD", area="Ituri"), "host_type": "unknown", "cases": 8140, "quote": "Ituri"},
+        # Distinct sub-areas within the same province stay separate.
+        {**_rec("kh-1", "2026-11-10", country="KH", area="Chantrea district, Svay Rieng province"), "host_type": "human", "cases": 1, "quote": "Chantrea"},
+        {**_rec("kh-2", "2026-11-11", country="KH", area="Romeas Hek district, Svay Rieng province"), "host_type": "human", "cases": 1, "quote": "Romeas Hek"},
+        # Same non-animal outbreak with human + unknown collapses to one marker per place.
+        {**_rec("ng-unk", "2026-11-19", country="NG", area=None), "host_type": "unknown", "cases": 1, "quote": "one case"},
+        {**_rec("ng-hum", "2026-11-26", country="NG", area=None), "host_type": "human", "cases": 1, "quote": "one person"},
+    ]
+    points = latest_per_place(records)
+    assert {p["alert_id"] for p in points} == {"nk-2", "ituri-2", "kh-1", "kh-2", "ng-hum"}
+    nk = next(p for p in points if p["alert_id"] == "nk-2")
+    assert nk["place_alert_count"] == 3
+    ng = next(p for p in points if p["alert_id"] == "ng-hum")
+    assert ng["place_alert_count"] == 2
+
+
+def test_reporting_period_recognises_since_january_and_in_year_cumulative_totals():
+    since_jan = alert_record(_alert(
+        quote="Mauritius: Since January 2026, the country has reported a total of 6 929 CHIKVD cases.",
+    ), _notice(), _extraction(), DISEASES)
+    assert since_jan["reporting_period"] == {"kind": "cumulative", "start": "2026-01-01", "end": "2026-10-20"}
+    in_year = alert_record(_alert(
+        quote="Guatemala: In 2026, 18 CHIKVD cases have been reported in the country.",
+    ), _notice(), _extraction(), DISEASES)
+    assert in_year["reporting_period"] == {"kind": "cumulative", "start": "2026-01-01", "end": "2026-10-20"}
+    # A specific month in the year is NOT an annual cumulative total.
+    in_month = alert_record(_alert(
+        quote="United States: In September 2026, Florida reported a locally acquired case.",
+    ), _notice(), _extraction(), DISEASES)
+    assert "reporting_period" not in in_month
+
+
 def test_species_normalization_keeps_latest_place_and_homepage_count_consistent():
     from src.generation.home_summary import situation_home_summary
 

@@ -45,7 +45,7 @@ from src.services.global_sources.catalogue import (
 from .coverage import monitoring_coverage
 from .feed_export import build_feed_payload
 from .reporting_period import reporting_period
-from .gazetteer import locate
+from .gazetteer import canonical_area, locate
 from .pipeline import cluster_alerts, utc_now
 
 SCHEMA_VERSION = "gids.situation_alerts.v1"
@@ -90,6 +90,7 @@ def alert_record(
     country = country_row(alert.country_code)
     quotable = notice.redistribution != NO_QUOTE_TERMS
     period = reporting_period(alert)
+    place_key = canonical_area(alert.country_code, alert.admin_area) or None
     return {
         "alert_id": alert.alert_id,
         "outbreak_id": alert.outbreak_id,
@@ -106,6 +107,7 @@ def alert_record(
         "country_name_en": country["name_en"],
         "country_name_zh": country["name_zh"],
         "admin_area": alert.admin_area,
+        **({"place_key": place_key} if place_key else {}),
         "status": alert.status,
         "cases": alert.cases,
         "deaths": alert.deaths,
@@ -138,30 +140,52 @@ def alert_record(
 FIGURE_WINDOW_DAYS = 30
 
 
-def _informative(record: dict[str, Any]) -> tuple[bool, bool]:
-    return (record.get("cases") is not None or record.get("deaths") is not None, bool(record.get("quote")))
+def _informative(record: dict[str, Any]) -> tuple[bool, bool, bool]:
+    return (
+        record.get("cases") is not None or record.get("deaths") is not None,
+        bool(record.get("quote")),
+        (record.get("host_type") or "unknown") != "unknown",
+    )
 
 
 def latest_per_place(records: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One map point per outbreak x country x admin area.
+    """One map point per outbreak x country x canonical admin area.
 
     The point shows the most informative recent alert of that place (counts and
     a public quote beat a press release that states neither), so a later
     statement without numbers never hides the report that has them.
     ``place_updated`` is the date of the place's newest alert, whatever it said.
+    When an outbreak contains no animal alerts, ``human`` and ``unknown`` alerts
+    for the same place consolidate into one marker instead of splitting across
+    reports with different quote wording.
     """
 
+    rows_list = list(records)
+    outbreaks_with_animal = {
+        record["outbreak_id"] or record["alert_id"]
+        for record in rows_list
+        if (record.get("host_type") or "unknown") == "animal"
+    }
     groups: dict[tuple[str, ...], list[dict[str, Any]]] = defaultdict(list)
-    for record in records:
+    for record in rows_list:
+        ob_key = record["outbreak_id"] or record["alert_id"]
+        host_type = record.get("host_type") or "unknown"
+        if ob_key not in outbreaks_with_animal and host_type in ("human", "unknown"):
+            host_bucket = ("human_or_unknown", "")
+        else:
+            host_bucket = (
+                host_type,
+                # Match frontend place identity without AI quote-matching's
+                # broader equivalences (for example, removing inner hyphens).
+                " ".join(unicodedata.normalize("NFKC", record.get("host_species") or "").split()).lower(),
+            )
+        area_key = record.get("place_key") or canonical_area(record.get("country_code"), record.get("admin_area"))
         key = (
-            record["outbreak_id"] or record["alert_id"],
+            ob_key,
             record["country_code"],
-            record["admin_area"] or "",
+            area_key,
             record["disease_id"] or record["disease_label"],
-            record.get("host_type") or "unknown",
-            # Match frontend place identity without AI quote-matching's
-            # broader equivalences (for example, removing inner hyphens).
-            " ".join(unicodedata.normalize("NFKC", record.get("host_species") or "").split()).lower(),
+            *host_bucket,
         )
         groups[key].append(record)
 
@@ -196,6 +220,7 @@ _MARKER_FIELDS = (
     "country_name_en",
     "country_name_zh",
     "admin_area",
+    "place_key",
     "status",
     "host_type",
     "host_species",
@@ -359,8 +384,10 @@ async def export_site(
         clusters = cluster_alerts(({"alert_id": row.alert_id, "notice_id": row.notice_id,
             "source_id": row.source_id, "published_date": row.published_date,
             "disease_id": row.disease_id, "disease_label": row.disease_label,
-            "country_code": row.country_code, "status": row.status,
+            "country_code": row.country_code, "admin_area": row.admin_area,
+            "as_of": row.as_of, "status": row.status,
             "host_type": row.host_type or "unknown", "host_species": row.host_species,
+            "quote": row.quote,
             "document_type": (row.extraction.document_type if row.extraction else None) or "other"}
             for row in alert_rows), as_of=as_of)
         memberships = {alert_id: cluster["outbreak_id"] for cluster in clusters for alert_id in cluster["alert_ids"]}

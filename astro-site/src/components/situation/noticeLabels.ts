@@ -120,12 +120,12 @@ export const HOST_LABELS: Record<HostType, Text3> = {
 export const HOST_FILTER_LABEL = t('Affected host', '受影响宿主', 'Hôte touché');
 
 export function hostLabel(record: HostMetadata, locale: Locale): string {
-  const type = record.host_type === 'human' || record.host_type === 'animal' ? record.host_type : 'unknown';
-  const species = type === 'animal' && record.host_species ? ` · ${record.host_species}` : '';
-  return `${HOST_LABELS[type][locale]}${species}`;
+  if (record.host_type !== 'human' && record.host_type !== 'animal') return '';
+  const species = record.host_type === 'animal' && record.host_species ? ` · ${record.host_species}` : '';
+  return `${HOST_LABELS[record.host_type][locale]}${species}`;
 }
 
-/** Only an explicit, matching unit permits a human/animal count label. */
+/** Only an explicit, matching unit permits a human/animal count label; omit unspecified-unit noise. */
 export function countLabels(record: HostMetadata, locale: Locale): { cases: string; deaths: string } {
   if (record.host_type === 'animal' && record.count_unit === 'animals') {
     return { cases: t('affected animals', '只患病动物', 'animaux atteints')[locale], deaths: t('animal deaths', '只动物死亡', 'animaux morts')[locale] };
@@ -133,7 +133,7 @@ export function countLabels(record: HostMetadata, locale: Locale): { cases: stri
   if (record.host_type === 'human' && record.count_unit === 'people') {
     return { cases: t('human cases', '例人类病例', 'cas humains')[locale], deaths: t('human deaths', '例人类死亡', 'décès humains')[locale] };
   }
-  return { cases: t('reported cases (unit unspecified)', '报告病例（计数单位未明确）', 'cas signalés (unité non précisée)')[locale], deaths: t('reported deaths (unit unspecified)', '报告死亡（计数单位未明确）', 'décès signalés (unité non précisée)')[locale] };
+  return { cases: t('reported cases', '报告病例', 'cas signalés')[locale], deaths: t('reported deaths', '报告死亡', 'décès signalés')[locale] };
 }
 
 /** Counts exactly as the report states them: "9,704 cases (confirmed) · 4,687 deaths · as of 20 Oct 2026". */

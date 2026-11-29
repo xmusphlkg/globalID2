@@ -41,10 +41,11 @@ from src.domain import (
 )
 from src.services.global_sources.catalogue import SOURCE_REGISTRY, country_catalogue, disease_catalogue
 
-from .ai import EXTRACTION_PROMPT_VERSION, Completer, extract_alerts, normalise
+from .ai import EXTRACTION_PROMPT_VERSION, Completer, _HOST_SUPPORT, extract_alerts, normalise
 from src.services.global_sources.client import HostUnreachable
 
 from .documents import DocumentUnavailable, FetchedDocument, fetch_document, load_original, store_original
+from .gazetteer import canonical_area
 
 logger = get_logger(__name__)
 
@@ -706,28 +707,93 @@ async def backlog_counts() -> dict[str, int]:
 # --- 4. outbreaks ---
 
 
+_ANIMAL_OUTBREAK_CUE = re.compile(
+    r"\b(?:outbreaks?|cases?|infections?|detections?|deaths?|mortality)\s+(?:in|among|of)\s+"
+    r"(?:animals?|birds?|poultry|chickens?|ducks?|cattle|cows?|bovines?|pigs?|swine|porcine|"
+    r"goats?|sheep|horses?|equids?|equines?|livestock|ruminants?|dogs?|cats?|mammals?|wildlife|"
+    r"fox(?:es)?|bats?|camels?|mink|turkeys?|deer|monkeys?|primates?|rodents?)\b"
+    r"|\b(?:equids?|equines?|avian|poultry|bird|cattle|livestock|animal|wildlife)\s+outbreaks?\b",
+    re.I,
+)
+
+
+def _host_bucket(alert: dict[str, Any]) -> tuple[str, str]:
+    host = alert.get("host_type") or "unknown"
+    if host == "human":
+        return ("human", "")
+    if host == "animal":
+        return ("animal", normalise(alert.get("host_species") or ""))
+    return ("unknown", "")
+
+
+def _is_human_like_unknown(alert: dict[str, Any]) -> bool:
+    if (alert.get("host_type") or "unknown") != "unknown":
+        return False
+    quote = str(alert.get("quote") or "")
+    return bool(quote and _HOST_SUPPORT["human"].search(quote) and not _ANIMAL_OUTBREAK_CUE.search(quote))
+
+
+def _is_animal_like_unknown(alert: dict[str, Any]) -> bool:
+    if (alert.get("host_type") or "unknown") != "unknown":
+        return False
+    quote = str(alert.get("quote") or "")
+    return bool(quote and _ANIMAL_OUTBREAK_CUE.search(quote) and not _HOST_SUPPORT["human"].search(quote))
+
+
+def _country_over(members: list[dict[str, Any]]) -> bool:
+    """True when every country in the outbreak has ended at its latest report."""
+
+    by_country: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for member in members:
+        by_country[member["country_code"]].append(member)
+    for country_code, items in by_country.items():
+        latest_national: dict[str, Any] | None = None
+        latest_by_area: dict[str, dict[str, Any]] = {}
+        for item in items:
+            area = canonical_area(country_code, item.get("admin_area"))
+            if not area:
+                latest_national = item
+            else:
+                latest_by_area[area] = item
+        if latest_national is not None:
+            if latest_national["status"] != "ended":
+                return False
+            # A later active sub-national alert after a national end reopens the country.
+            if any(
+                sub["status"] != "ended" and sub["published_date"] > latest_national["published_date"]
+                for sub in latest_by_area.values()
+            ):
+                return False
+        elif not all(sub["status"] == "ended" for sub in latest_by_area.values()):
+            return False
+    return True
+
+
 def cluster_alerts(alerts: Iterable[dict[str, Any]], *, as_of: date) -> list[dict[str, Any]]:
     """Group alerts into outbreaks.
 
-    Two alerts of one disease belong together when one report names both (a
-    notice about three countries is one outbreak) or when they are in the same
-    country within :data:`OUTBREAK_GAP_DAYS` of each other.  Input rows:
-    ``alert_id, notice_id, source_id, published_date (date), disease_id,
-    disease_label, country_code, status``.  Routine alerts are not outbreaks.
+    Two alerts of one disease belong together when one event report names both
+    (a notice about three countries is one outbreak) or when they are in the
+    same country within :data:`OUTBREAK_GAP_DAYS` of each other.  Explicit human
+    and animal hosts (and distinct animal species) stay separate; host-unknown
+    alerts merge into a concurrent human outbreak in the same country only when
+    no animal outbreak of that disease is active there within the gap window.
+    Repeated ``ended`` reports stay in the same ended outbreak, and a
+    sub-national ``ended`` alert does not close an active national outbreak.
+    Input rows: ``alert_id, notice_id, source_id, published_date (date),
+    disease_id, disease_label, country_code, status`` (optionally ``admin_area``,
+    ``as_of``, ``host_type``, ``host_species``, ``quote``, ``document_type``).
+    Routine alerts are not outbreaks.
     """
 
     by_disease: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for alert in alerts:
         if alert["status"] == "routine":
             continue
-        key = disease_key(alert.get("disease_id"), alert["disease_label"])
-        host = alert.get("host_type") or "unknown"
-        if host in ("human", "animal"):
-            key += "|host:" + host + "|" + normalise(alert.get("host_species") or "")
-        by_disease[key].append(alert)
+        by_disease[disease_key(alert.get("disease_id"), alert["disease_label"])].append(alert)
 
     outbreaks: list[dict[str, Any]] = []
-    for key, rows in by_disease.items():
+    for dkey, rows in by_disease.items():
         rows.sort(key=lambda item: (item["published_date"], item["alert_id"]))
         parent = list(range(len(rows)))
 
@@ -740,31 +806,191 @@ def cluster_alerts(alerts: Iterable[dict[str, Any]], *, as_of: date) -> list[dic
         def union(left: int, right: int, _parent: list[int] = parent, _find=find) -> None:
             _parent[_find(right)] = _find(left)
 
-        first_in_notice: dict[str, int] = {}
-        latest_in_country: dict[str, int] = {}
+        # Pass 1: cluster inside each explicit host bucket (human, animal/<species>, unknown).
+        by_host: dict[tuple[str, str], list[int]] = defaultdict(list)
+        animal_days_by_country: dict[str, list[date]] = defaultdict(list)
         for index, row in enumerate(rows):
-            # Only a report about one event ties its countries together; a
-            # periodic roundup lists many unrelated national situations.
-            if row.get("document_type", "event_report") == "event_report":
-                if row["notice_id"] in first_in_notice:
-                    union(first_in_notice[row["notice_id"]], index)
+            bucket = _host_bucket(row)
+            by_host[bucket].append(index)
+            if bucket[0] == "animal":
+                animal_days_by_country[row["country_code"]].append(row["published_date"])
+
+        for indices in by_host.values():
+            first_in_notice: dict[str, int] = {}
+            latest_active_in_country: dict[str, int] = {}
+            active_areas_in_country: dict[str, set[str]] = {}
+            latest_ended_in_country: dict[str, int] = {}
+            for index in indices:
+                row = rows[index]
+                cc = row["country_code"]
+                area = canonical_area(cc, row.get("admin_area"))
+                # Only a report about one event ties its countries together; a
+                # periodic roundup lists many unrelated national situations.
+                if row.get("document_type", "event_report") == "event_report":
+                    if row["notice_id"] in first_in_notice:
+                        union(first_in_notice[row["notice_id"]], index)
+                    else:
+                        first_in_notice[row["notice_id"]] = index
+
+                if row["status"] == "ended":
+                    earlier = latest_active_in_country.get(cc)
+                    if earlier is not None and (row["published_date"] - rows[earlier]["published_date"]).days <= OUTBREAK_GAP_DAYS:
+                        union(earlier, index)
+                    else:
+                        earlier_ended = latest_ended_in_country.get(cc)
+                        if (
+                            earlier_ended is not None
+                            and (row["published_date"] - rows[earlier_ended]["published_date"]).days <= OUTBREAK_GAP_DAYS
+                        ):
+                            union(earlier_ended, index)
+                    latest_ended_in_country[cc] = index
+                    if not area:
+                        latest_active_in_country.pop(cc, None)
+                        active_areas_in_country.pop(cc, None)
+                    else:
+                        areas = active_areas_in_country.get(cc)
+                        if areas is not None:
+                            areas.discard(area)
+                            if not areas:
+                                latest_active_in_country.pop(cc, None)
+                                active_areas_in_country.pop(cc, None)
                 else:
-                    first_in_notice[row["notice_id"]] = index
-            # An ended alert is the last word for that place: a later alert there
-            # starts a new outbreak, and an ended place never joins a live one.
-            earlier = latest_in_country.get(row["country_code"])
-            if earlier is not None and (row["published_date"] - rows[earlier]["published_date"]).days <= OUTBREAK_GAP_DAYS:
-                union(earlier, index)
-            if row["status"] == "ended":
-                latest_in_country.pop(row["country_code"], None)
-            else:
-                latest_in_country[row["country_code"]] = index
+                    earlier = latest_active_in_country.get(cc)
+                    retrospective = False
+                    if earlier is not None and (row["published_date"] - rows[earlier]["published_date"]).days <= OUTBREAK_GAP_DAYS:
+                        union(earlier, index)
+                    else:
+                        earlier_ended = latest_ended_in_country.get(cc)
+                        if (
+                            earlier_ended is not None
+                            and (row["published_date"] - rows[earlier_ended]["published_date"]).days <= OUTBREAK_GAP_DAYS
+                            and row["status"] != "new"
+                        ):
+                            # An ongoing/imported update right after an ended report
+                            # (e.g. lagging agency echo or seasonal cluster continuation)
+                            # belongs to the same outbreak; only a `new` alert starts a
+                            # fresh outbreak within the gap window.
+                            union(earlier_ended, index)
+                            retrospective = (
+                                row.get("as_of") is not None
+                                and rows[earlier_ended].get("as_of") is not None
+                                and row["as_of"] <= rows[earlier_ended]["as_of"]
+                            )
+                    if not retrospective:
+                        latest_active_in_country[cc] = index
+                        active_areas_in_country.setdefault(cc, set()).add(area)
+
+        # Pass 2: consolidate unambiguous host-unknown clusters with concurrent human
+        # clusters of the same disease when no animal outbreak competes in that country.
+        if ("human", "") in by_host and ("unknown", "") in by_host:
+            def _has_nearby_animal(cc: str, day: date, _days=animal_days_by_country) -> bool:
+                return any(abs((other - day).days) <= OUTBREAK_GAP_DAYS for other in _days.get(cc, ()))
+
+            comp_members: dict[int, list[int]] = defaultdict(list)
+            for index in range(len(rows)):
+                comp_members[find(index)].append(index)
+
+            human_roots: set[int] = set()
+            unknown_roots: set[int] = set()
+            for root, member_indices in comp_members.items():
+                buckets = {_host_bucket(rows[i])[0] for i in member_indices}
+                if "animal" in buckets:
+                    continue
+                if "human" in buckets:
+                    human_roots.add(root)
+                elif not any(_is_animal_like_unknown(rows[i]) for i in member_indices):
+                    unknown_roots.add(root)
+
+            # Index eligible human and unknown alerts by country for fast matching.
+            human_by_cc: dict[str, list[int]] = defaultdict(list)
+            for root in human_roots:
+                for idx in comp_members[root]:
+                    human_by_cc[rows[idx]["country_code"]].append(idx)
+
+            unknown_by_cc: dict[str, list[int]] = defaultdict(list)
+            for root in unknown_roots:
+                for idx in comp_members[root]:
+                    unknown_by_cc[rows[idx]["country_code"]].append(idx)
+
+            # Collect candidate (human_root, unknown_root) pairs that overlap without
+            # nearby animal competition or crossing a national ended boundary.
+            candidate_pairs: list[tuple[int, int]] = []
+            for h_root in sorted(human_roots):
+                h_indices = comp_members[h_root]
+                h_ccs = {rows[i]["country_code"] for i in h_indices}
+                h_notices = {
+                    rows[i]["notice_id"]
+                    for i in h_indices
+                    if rows[i].get("document_type", "event_report") == "event_report"
+                }
+                touching_u_roots: set[int] = set()
+                for cc in h_ccs:
+                    for u_idx in unknown_by_cc.get(cc, ()):
+                        touching_u_roots.add(find(u_idx))
+                for u_root in sorted(touching_u_roots):
+                    if u_root not in unknown_roots:
+                        continue
+                    u_indices = comp_members[u_root]
+                    matched = False
+                    blocked = False
+                    for cc in h_ccs:
+                        h_cc = [rows[i] for i in h_indices if rows[i]["country_code"] == cc]
+                        u_cc = [rows[i] for i in u_indices if rows[i]["country_code"] == cc]
+                        if not h_cc or not u_cc:
+                            continue
+                        # Check national ended boundaries between the two components in this country.
+                        h_nat_end = max(
+                            (r["published_date"] for r in h_cc if r["status"] == "ended" and not canonical_area(cc, r.get("admin_area"))),
+                            default=None,
+                        )
+                        u_nat_end = max(
+                            (r["published_date"] for r in u_cc if r["status"] == "ended" and not canonical_area(cc, r.get("admin_area"))),
+                            default=None,
+                        )
+                        h_has_after_u_end = u_nat_end is not None and any(
+                            r["status"] != "ended" and r["published_date"] > u_nat_end for r in h_cc
+                        )
+                        u_has_after_h_end = h_nat_end is not None and any(
+                            r["status"] != "ended" and r["published_date"] > h_nat_end for r in u_cc
+                        )
+                        h_has_before_u_end = u_nat_end is not None and any(
+                            r["published_date"] <= u_nat_end for r in h_cc
+                        )
+                        u_has_before_h_end = h_nat_end is not None and any(
+                            r["published_date"] <= h_nat_end for r in u_cc
+                        )
+                        if (h_has_after_u_end and not h_has_before_u_end) or (u_has_after_h_end and not u_has_before_h_end):
+                            continue
+                        for hr in h_cc:
+                            for ur in u_cc:
+                                same_event = (
+                                    hr["notice_id"] == ur["notice_id"]
+                                    and hr["notice_id"] in h_notices
+                                    and ur.get("document_type", "event_report") == "event_report"
+                                )
+                                within_gap = abs((hr["published_date"] - ur["published_date"]).days) <= OUTBREAK_GAP_DAYS
+                                if same_event or within_gap:
+                                    if (
+                                        not _is_human_like_unknown(ur)
+                                        and (_has_nearby_animal(cc, hr["published_date"]) or _has_nearby_animal(cc, ur["published_date"]))
+                                    ):
+                                        blocked = True
+                                    else:
+                                        matched = True
+                    if matched and not blocked:
+                        candidate_pairs.append((h_root, u_root))
+
+            for h_root, u_root in candidate_pairs:
+                union(h_root, u_root)
 
         groups: dict[int, list[dict[str, Any]]] = defaultdict(list)
         for index, row in enumerate(rows):
             groups[find(index)].append(row)
         for members in groups.values():
-            outbreaks.append(_outbreak(key, members, as_of))
+            members.sort(key=lambda item: (item["published_date"], item["alert_id"]))
+            animal_buckets = sorted({_host_bucket(m)[1] for m in members if _host_bucket(m)[0] == "animal"})
+            outbreak_key = f"{dkey}|host:animal|{animal_buckets[0]}" if animal_buckets else dkey
+            outbreaks.append(_outbreak(outbreak_key, members, as_of))
     outbreaks.sort(key=lambda item: (item["last_published"], item["outbreak_id"]), reverse=True)
     return outbreaks
 
@@ -772,10 +998,7 @@ def cluster_alerts(alerts: Iterable[dict[str, Any]], *, as_of: date) -> list[dic
 def _outbreak(key: str, members: list[dict[str, Any]], as_of: date) -> dict[str, Any]:
     anchor = members[0]
     last = members[-1]["published_date"]
-    latest_by_country: dict[str, dict[str, Any]] = {}
-    for member in members:
-        latest_by_country[member["country_code"]] = member
-    over = all(item["status"] == "ended" for item in latest_by_country.values())
+    over = _country_over(members)
     catalogue_ids = Counter(item["disease_id"] for item in members if item.get("disease_id"))
     return {
         # Anchored on the earliest alert, so the id survives later additions.
@@ -784,7 +1007,7 @@ def _outbreak(key: str, members: list[dict[str, Any]], as_of: date) -> dict[str,
         "disease_label": anchor["disease_label"],
         "first_published": anchor["published_date"],
         "last_published": last,
-        "country_codes": sorted(latest_by_country),
+        "country_codes": sorted({item["country_code"] for item in members}),
         "alert_ids": [item["alert_id"] for item in members],
         "notice_ids": sorted({item["notice_id"] for item in members}),
         "source_ids": sorted({item["source_id"] for item in members}),
@@ -820,9 +1043,12 @@ async def rebuild_outbreaks(*, since_days: int = HISTORY_SINCE_DAYS, as_of: date
                     "disease_id": row.disease_id,
                     "disease_label": row.disease_label,
                     "country_code": row.country_code,
+                    "admin_area": row.admin_area,
+                    "as_of": row.as_of,
                     "status": row.status,
                     "host_type": row.host_type or "unknown",
                     "host_species": row.host_species,
+                    "quote": row.quote,
                     "document_type": (row.extraction.document_type if row.extraction else None) or "other",
                 }
                 for row in rows

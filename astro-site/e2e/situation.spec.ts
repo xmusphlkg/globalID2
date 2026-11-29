@@ -298,9 +298,9 @@ test('MERS shared link groups identical cumulative figures across channels and d
   await expect(rows.first().locator('.sit-source-link')).toHaveCount(3);
   await expect(rows.last().locator('.sit-source-link')).toHaveCount(3);
   // This historical fixture predates explicit host/unit metadata. Its counts
-  // remain grouped, while the current UI must disclose the unspecified unit.
-  await expect(rows.first().locator('.sit-alert-counts')).toHaveText('8 reported cases (unit unspecified) · 1 reported deaths (unit unspecified)');
-  await expect(rows.last().locator('.sit-alert-counts')).toHaveText('2 reported cases (unit unspecified) · 1 reported deaths (unit unspecified)');
+  // remain grouped without noisy unspecified-unit suffixes.
+  await expect(rows.first().locator('.sit-alert-counts')).toHaveText('8 reported cases · 1 reported deaths');
+  await expect(rows.last().locator('.sit-alert-counts')).toHaveText('2 reported cases · 1 reported deaths');
   await expect(page.getByText('Shading: latest GIDS value for the selected disease.')).toHaveCount(0);
   const legend = page.locator('.sit-legend-float');
   if (await legend.isVisible()) expect(await legend.locator('ul').evaluate(node => getComputedStyle(node).overflow)).toBe('visible');

@@ -164,5 +164,80 @@ def test_an_ended_place_does_not_join_a_later_outbreak_through_a_roundup():
     ]
     outbreaks = cluster_alerts(rows, as_of=AS_OF)
     by_alert = {aid: o["outbreak_id"] for o in outbreaks for aid in o["alert_ids"]}
-    assert by_alert["ug-1"] == by_alert["ug-end"]
+    assert by_alert["ug-1"] == by_alert["ug-end"] == by_alert["ug-wer"]
     assert by_alert["cd-wer"] != by_alert["ug-1"]
+
+
+def test_repeated_ended_reports_across_agencies_stay_one_ended_outbreak():
+    rows = [
+        _alert("ug-1", "who_don:1", date(2026, 7, 1), "UG", status="ongoing"),
+        _alert("ug-end-1", "who_don:2", date(2026, 7, 31), "UG", status="ended"),
+        {**_alert("ug-end-2", "ecdc_cdtr:w33", date(2026, 8, 14), "UG", status="ended", source="ecdc_cdtr"), "document_type": "monitoring_product"},
+        {**_alert("ug-end-3", "africa_cdc:1", date(2026, 9, 4), "UG", status="ended", source="africa_cdc"), "document_type": "monitoring_product"},
+        # A genuinely new outbreak after the national end still starts a new cluster.
+        _alert("ug-new", "who_don:3", date(2026, 9, 10), "UG", status="new"),
+    ]
+    outbreaks = cluster_alerts(rows, as_of=date(2026, 9, 15))
+    by_alert = {aid: o["outbreak_id"] for o in outbreaks for aid in o["alert_ids"]}
+    assert by_alert["ug-1"] == by_alert["ug-end-1"] == by_alert["ug-end-2"] == by_alert["ug-end-3"]
+    assert by_alert["ug-new"] != by_alert["ug-1"]
+
+
+def test_subnational_ended_alert_does_not_split_active_national_outbreak():
+    rows = [
+        {**_alert("it-nat-1", "ecdc:1", date(2026, 11, 5), "IT", disease="D052", label="Chikungunya", status="ongoing"), "admin_area": None},
+        {**_alert("it-rome-end", "ecdc:2", date(2026, 11, 20), "IT", disease="D052", label="Chikungunya", status="ended"), "admin_area": "Rome"},
+        {**_alert("it-nat-2", "ecdc:3", date(2026, 11, 26), "IT", disease="D052", label="Chikungunya", status="ongoing"), "admin_area": None},
+    ]
+    (outbreak,) = cluster_alerts(rows, as_of=date(2026, 11, 28))
+    assert outbreak["alert_ids"] == ["it-nat-1", "it-rome-end", "it-nat-2"]
+    assert outbreak["status"] == "active"
+
+
+def test_unknown_and_human_reports_of_same_outbreak_consolidate_when_no_animal_competes():
+    rows = [
+        {**_alert("ng-unk", "ecdc:1", date(2026, 11, 19), "NG", status="imported"), "host_type": "unknown", "quote": "On 20 October 2026, one confirmed case of Ebola disease was reported in Nigeria."},
+        {**_alert("ng-hum", "ecdc:2", date(2026, 11, 26), "NG", status="imported"), "host_type": "human", "quote": "On 20 October 2026, an Ebola case was reported in Nigeria. The person was evacuated."},
+    ]
+    first_only = cluster_alerts([rows[0]], as_of=date(2026, 11, 28))
+    (merged,) = cluster_alerts(rows, as_of=date(2026, 11, 28))
+    assert merged["alert_ids"] == ["ng-unk", "ng-hum"]
+    assert merged["outbreak_id"] == first_only[0]["outbreak_id"]
+
+
+def test_unknown_does_not_merge_with_human_when_animal_outbreak_competes_or_quote_is_animal():
+    competing = [
+        {**_alert("it-hum", "ecdc:1", date(2026, 11, 12), "IT", disease="D128", label="WNV"), "host_type": "human"},
+        {**_alert("it-bird", "ecdc:1", date(2026, 11, 12), "IT", disease="D128", label="WNV"), "host_type": "animal", "host_species": "birds"},
+        {**_alert("it-unk", "ecdc:2", date(2026, 11, 12), "IT", disease="D128", label="WNV"), "host_type": "unknown"},
+    ]
+    assert len(cluster_alerts(competing, as_of=date(2026, 11, 28))) == 3
+
+    equid_unknown = [
+        {**_alert("fr-hum", "ecdc:1", date(2026, 11, 12), "FR", disease="D128", label="WNV"), "host_type": "human", "quote": "France reported 191 locally acquired human WNV infections."},
+        {**_alert("fr-equid", "ecdc:1", date(2026, 11, 12), "FR", disease="D128", label="WNV"), "host_type": "unknown", "quote": "France reported the highest number of equid outbreaks (440 outbreaks)."},
+    ]
+    assert len(cluster_alerts(equid_unknown, as_of=date(2026, 11, 28))) == 2
+
+    # When an unknown alert's own quote explicitly names a human patient/child,
+    # it still joins the concurrent human outbreak even if an animal alert exists elsewhere in the country.
+    explicit_human_quote = [
+        {**_alert("cn-unk", "ecdc:1", date(2026, 10, 2), "CN", disease="D016", label="H9N2"), "host_type": "unknown", "quote": "One child from Guangdong province developed symptoms."},
+        {**_alert("cn-hum", "ecdc:2", date(2026, 10, 9), "CN", disease="D016", label="H9N2"), "host_type": "human", "quote": "One adult patient from Henan Province."},
+        {**_alert("cn-ani", "wpro:1", date(2026, 11, 13), "CN", disease="D016", label="H9N2"), "host_type": "animal", "host_species": "wildlife"},
+    ]
+    clusters = cluster_alerts(explicit_human_quote, as_of=date(2026, 11, 28))
+    by_alert = {aid: o["outbreak_id"] for o in clusters for aid in o["alert_ids"]}
+    assert by_alert["cn-unk"] == by_alert["cn-hum"]
+    assert by_alert["cn-ani"] != by_alert["cn-hum"]
+
+
+def test_ongoing_continuation_after_ended_stays_one_seasonal_outbreak():
+    rows = [
+        _alert("fr-1", "ecdc:1", date(2026, 9, 18), "FR", disease="D021", label="Dengue", status="ongoing"),
+        _alert("fr-end", "ecdc:2", date(2026, 9, 25), "FR", disease="D021", label="Dengue", status="ended"),
+        _alert("fr-cont", "ecdc:3", date(2026, 10, 2), "FR", disease="D021", label="Dengue", status="ongoing"),
+    ]
+    (outbreak,) = cluster_alerts(rows, as_of=date(2026, 10, 10))
+    assert outbreak["alert_ids"] == ["fr-1", "fr-end", "fr-cont"]
+    assert outbreak["status"] == "active"

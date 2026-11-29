@@ -85,7 +85,7 @@ export function AlertItem({ alert, row, lanes, width, selected, featured, showPl
             {showDisease && <span className="sit-alert-disease">{diseaseName(alert, locale)}</span>}
             {showPlace && <span className="sit-alert-place">{placeLabel(alert, countryName(alert, locale))}</span>}
             <span className={`sit-status sit-status-${alert.status}`}>{STATUS_LABELS[alert.status][locale]}</span>
-            <span className="sit-status">{hostLabel(alert, locale)}</span>
+            {hostLabel(alert, locale) && <span className="sit-status">{hostLabel(alert, locale)}</span>}
           </span>
           <span className="sit-alert-sub">
             <time dateTime={alert.published_date}>{formatDay(alert.published_date, locale)}</time>

@@ -53,8 +53,16 @@ COUNT_UNITS = ("people", "animals", "unknown")
 # silently upgrade an unlabelled historical record. Unrecognised hosts remain
 # unknown, pending a better source-supported reading.
 _HOST_SUPPORT = {
-    "human": re.compile(r"\b(?:humans?|patients?|persons?|people|children|child|women|woman|men|man|adults?|boys?|girls?)\b|人类|患者|病人|儿童|成人", re.I),
-    "animal": re.compile(r"\b(?:animals?|birds?|poultry|chickens?|ducks?|cattle|cows?|pigs?|swine|goats?|sheep|horses?|dogs?|cats?|mammals?|wildlife|fox(?:es)?|bats?|camels?|mink|turkeys?)\b|动物|家禽|野鸟|鸡|鸭|牛|猪|羊|犬|猫", re.I),
+    "human": re.compile(
+        r"\b(?:humans?|patients?|persons?|people|individuals?|children|child|infants?|babies|baby|neonates?|toddlers?|adolescents?|teenagers?|women|woman|men|man|adults?|boys?|girls?|residents?|citizens?|travellers?|travelers?|doctors?|nurses?|health(?:care)?\s+workers?)\b"
+        r"|人类|患者|病人|儿童|婴儿|青少年|成人|医护人员|医生|护士|居民|旅客",
+        re.I,
+    ),
+    "animal": re.compile(
+        r"\b(?:animals?|birds?|poultry|chickens?|ducks?|cattle|cows?|bovines?|pigs?|swine|porcine|goats?|sheep|horses?|equids?|equines?|livestock|ruminants?|dogs?|cats?|mammals?|wildlife|fox(?:es)?|bats?|camels?|mink|turkeys?|deer|monkeys?|primates?|rodents?|waterfowl|wild\s+fowl)\b"
+        r"|动物|家禽|野鸟|禽类|牲畜|家畜|鸡|鸭|牛|猪|羊|马|马科动物|犬|猫",
+        re.I,
+    ),
 }
 
 

@@ -5,8 +5,19 @@ import re
 from datetime import date
 from typing import Any
 
-_ANNUAL = re.compile(r"(?:since|from)\s+(?:the\s+)?(?:beginning|start)\s+of\s+(20\d{2})", re.I)
-_JANUARY = re.compile(r"(?:since|from|between)\s+(?:1|01|first)\s+(?:january|jan\.?)\b", re.I)
+_ANNUAL = re.compile(
+    r"(?:since|from)\s+(?:the\s+)?(?:beginning|start)\s+of\s+(20\d{2})"
+    r"|(?:since|from)\s+(?:january|jan\.?)\s+(20\d{2})\b"
+    r"|(?:as\s+of|through|up\s+to|by)\s+(?:epidemiological\s+week|epi[- ]?week|week|ew)\s+\d{1,2}\s+of\s+(20\d{2})\b",
+    re.I,
+)
+_JANUARY = re.compile(
+    r"(?:since|from|between)\s+(?:1|01|first)\s+(?:january|jan\.?)\b"
+    r"|(?:since|from|between)\s+(?:epidemiological\s+week|epi[- ]?week|ew)\s*0?1\b",
+    re.I,
+)
+_IN_YEAR = re.compile(r"\bin\s+(20\d{2})\b", re.I)
+_MONTH_WORD = re.compile(r"\b(?:january|february|march|april|may|june|july|august|september|october|november|december|jan\.?|feb\.?|mar\.?|apr\.?|jun\.?|jul\.?|aug\.?|sep\.?|sept\.?|oct\.?|nov\.?|dec\.?)\b", re.I)
 _INCIDENT = re.compile(
     r"\bnew\s+(?:(?!(?:reported|reports|reporting|has|have|was|were|is|are|recorded|records)\b)[\w-]+\s+){0,3}"
     r"(?:cases?|deaths?|infections?|fatalit(?:y|ies)|patients?)\b|"
@@ -17,12 +28,13 @@ _ISO_RANGE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\s+(?:to|through|until|and)\s+(
 
 
 def _period(text: str, as_of: date | None, published: date) -> dict[str, str] | None:
-    annual = _ANNUAL.findall(text)
+    annual = [next(g for g in groups if g) for groups in _ANNUAL.findall(text)]
     january = _JANUARY.search(text)
+    in_year = _IN_YEAR.search(text) and not _MONTH_WORD.search(text)
     years = set(re.findall(r"\b20\d{2}\b", text))
     # Multiple years/periods are not a single interpretable interval. A quote
     # mixing cumulative and newly incident figures needs the full extraction.
-    if annual or january:
+    if annual or january or in_year:
         if len(years) != 1 or len(annual) > 1 or _INCIDENT.search(text):
             return None
         year = int(next(iter(years)))

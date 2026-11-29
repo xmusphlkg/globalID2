@@ -1,4 +1,10 @@
 @import 'tailwindcss/index.css' source(none);
+@import './disease-widgets.css';
+@import './tokens.css';
+@import './components.css';
+@import './charts.css';
+@import './research.css';
+@import './editorial.css';
 @config '../../tailwind.config.mjs';
 /* Only interface source defines utilities; generated data and build artifacts
    must not grow the stylesheet as the catalogue grows. */
@@ -9,10 +15,3 @@
 @source '../utils';
 @source not '../data';
 @source not '../**/*.test.*';
-
-@import './disease-widgets.css';
-@import './tokens.css';
-@import './components.css';
-@import './charts.css';
-@import './research.css';
-@import './editorial.css';

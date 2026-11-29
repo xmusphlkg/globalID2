@@ -15,7 +15,7 @@ import type { ComponentType, CSSProperties } from 'react';
 import './situation.css';
 import { situationData } from '../../lib/situation-data';
 import type { HostType, Locale, MapPoint, MonitoringProduct, OutbreakFile, SiteIndex, SituationAlertRecord, SituationMapDataFile } from '../../utils/situationTypes.ts';
-import { ageDays, buildGraph, DEFAULT_FILTERS, RECENCY_COLORS, deduplicateAlerts, deduplicatePoints, latestMatchingPlaces, situationPlaceKey, filterPoints, placeLabel, recencyOf, sortPoints, visibleSituationPoints, type Filters, type WindowKey } from './model.ts';
+import { ageDays, buildGraph, canonicalPlacePart, DEFAULT_FILTERS, RECENCY_COLORS, deduplicateAlerts, deduplicatePoints, latestMatchingPlaces, outbreaksWithAnimal, situationPlaceKey, filterPoints, placeLabel, recencyOf, sortPoints, visibleSituationPoints, type Filters, type WindowKey } from './model.ts';
 import { COPY, HOST_FILTER_LABEL, HOST_LABELS, STATUS_LABELS, countryName, diseaseName, formatCount, formatDay, hostLabel, sourceLabel } from './labels.ts';
 import { seriesKey } from './site.ts';
 import type { CanvasProps, RegionTint } from './SituationMapCanvas.tsx';
@@ -168,10 +168,11 @@ export default function SituationExplorer({
   }, [selection, filters, timelineScope]);
 
   const visible = useMemo(() => completeIndex ? latestMatchingPlaces(points, asOf, filters) : visibleSituationPoints(points, asOf, filters), [points, filters, asOf, completeIndex]);
+  const animalOutbreaks = useMemo(() => outbreaksWithAnimal(points), [points]);
   const selectedRaw = selection?.kind === 'place' ? points.find(point => point.alert_id === selection.id)
     ?? (focusedAlert?.alert_id === selection.id ? focusedAlert : null) : null;
   const selected = selectedRaw && filterPoints([selectedRaw], filters, asOf).length ? selectedRaw : null;
-  const selectedMarker = selected ? visible.find(point => situationPlaceKey(point) === situationPlaceKey(selected)) ?? selected : null;
+  const selectedMarker = selected ? visible.find(point => situationPlaceKey(point, animalOutbreaks) === situationPlaceKey(selected, animalOutbreaks)) ?? selected : null;
   const overview = useSituationOverview(timelineScope === 'all' && dataState === 'ready', points, filters, asOf);
   const selectedDisease = selected?.disease_id;
   useEffect(() => {
@@ -234,11 +235,15 @@ export default function SituationExplorer({
     () => deduplicateAlerts(filterPoints(file?.alerts ?? [], filters, asOf), selected?.alert_id),
     [file, filters, asOf, selected?.alert_id],
   );
-  const timeline = useMemo(() => selected ? outbreakTimeline.filter(alert => situationPlaceKey(alert) === situationPlaceKey(selected)) : [], [outbreakTimeline, selected]);
+  const outbreakAnimalHosts = useMemo(() => outbreaksWithAnimal(file?.alerts ?? []), [file]);
+  const timeline = useMemo(
+    () => selected ? outbreakTimeline.filter(alert => situationPlaceKey(alert, outbreakAnimalHosts) === situationPlaceKey(selected, outbreakAnimalHosts)) : [],
+    [outbreakTimeline, selected, outbreakAnimalHosts],
+  );
   const placesInOutbreak = useMemo(() => {
     const seen = new Map<string, SituationAlertRecord>();
     for (const alert of outbreakTimeline) {
-      const key = `${alert.country_code}:${alert.admin_area ?? ''}`;
+      const key = `${alert.country_code}:${canonicalPlacePart(alert)}`;
       if (!seen.has(key)) seen.set(key, alert);
     }
     return [...seen.values()];
@@ -254,7 +259,7 @@ export default function SituationExplorer({
   const headline = useMemo(() => {
     if (!selected) return null;
     const samePlace = (alert: SituationAlertRecord) =>
-      alert.country_code === selected.country_code && (alert.admin_area ?? '') === (selected.admin_area ?? '');
+      alert.country_code === selected.country_code && canonicalPlacePart(alert) === canonicalPlacePart(selected);
     return timeline.find(alert => alert.reports.some(report => report.alert_id === selected.alert_id)) ?? timeline.find(samePlace) ?? null;
   }, [timeline, selected]);
   const selectedRecency = selected ? recencyOf(selected.published_date, asOf) : 'stale';
@@ -269,7 +274,7 @@ export default function SituationExplorer({
     const candidates = completeIndex ? latestMatchingPlaces(points, asOf, next) : visibleSituationPoints(points, asOf, next);
     const target = candidates.find(point => point.alert_id === selectedMarker?.alert_id)
       ?? candidates.find(point => point.outbreak_id === selected?.outbreak_id
-        && point.country_code === selected?.country_code && point.admin_area === selected?.admin_area);
+        && point.country_code === selected?.country_code && canonicalPlacePart(point) === canonicalPlacePart(selected));
     setSelection(!active ? null
       : target ? { kind: 'place', id: target.alert_id }
       : selection?.kind === 'country' && (!next.country || next.country === selection.code) ? selection
@@ -530,10 +535,10 @@ export default function SituationExplorer({
                     <summary>{copy.placesInOutbreak} <small>{placesInOutbreak.length}</small></summary>
                     <ul>
                       {placesInOutbreak.map(alert => (
-                        <li key={`${alert.country_code}:${alert.admin_area ?? ''}`}>
-                          <button type="button" className={alert.country_code === selected.country_code && (alert.admin_area ?? '') === (selected.admin_area ?? '') ? 'is-selected' : ''} onClick={() => {
+                        <li key={`${alert.country_code}:${canonicalPlacePart(alert)}`}>
+                          <button type="button" className={alert.country_code === selected.country_code && canonicalPlacePart(alert) === canonicalPlacePart(selected) ? 'is-selected' : ''} onClick={() => {
                             const samePlace = (point: MapPoint) => point.outbreak_id === selected.outbreak_id && point.country_code === alert.country_code;
-                            const target = visible.find(point => samePlace(point) && (point.admin_area ?? '') === (alert.admin_area ?? ''))
+                            const target = visible.find(point => samePlace(point) && canonicalPlacePart(point) === canonicalPlacePart(alert))
                               ?? visible.find(samePlace);
                             if (target) selectPlace(target.alert_id);
                           }}>

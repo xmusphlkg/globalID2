@@ -39,7 +39,7 @@ export default function RuntimeNoticePanel({ dataUrl, locale, mapHref, diseaseId
         <time className="intl-panel-date" dateTime={alert.published_date}>{formatDay(alert.published_date, locale)}</time>
         <span className="intl-panel-source">{sourceLabel(alert, locale)}</span>
         <span className="intl-panel-status">{STATUS_LABELS[alert.status]?.[locale] ?? alert.status}</span>
-        <span className="intl-panel-status">{hostLabel(alert, locale)}</span>
+        {hostLabel(alert, locale) && <span className="intl-panel-status">{hostLabel(alert, locale)}</span>}
       </p>
       <a className="intl-panel-title" href={alert.url} target="_blank" rel="noopener noreferrer">{diseaseName(alert, locale)} · {alert.admin_area ? `${alert.admin_area}, ` : ''}{countryName(alert, locale)}</a>
       {countsLine(alert, locale) && <p className="intl-panel-counts">{countsLine(alert, locale)}</p>}
