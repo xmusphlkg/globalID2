@@ -125,6 +125,22 @@ class CrawlTaskService:
                 1,
                 min(52 if revision_unit == "weeks" else 24, effective_revision_window),
             )
+            metadata = dict(metadata or {})
+            job = metadata.get("automation_job_id")
+            if job and metadata.get("scheduled_trigger") and not metadata.get("manual_trigger"):
+                # The same-country enqueue lock above serializes this cursor.
+                # Retries reuse their original task input after worker restarts.
+                previous = (await db.execute(
+                    select(Task.input_data["source_revision_cycle"].as_integer())
+                    .where(
+                        Task.country_id == country.id,
+                        Task.task_type == TaskType.CRAWL_DATA,
+                        Task.input_data["automation_job_id"].as_string() == job,
+                        Task.input_data["source_revision_cycle"].as_integer().is_not(None),
+                    )
+                    .order_by(Task.id.desc()).limit(1)
+                )).scalar_one_or_none()
+                metadata["source_revision_cycle"] = 0 if previous is None else previous + 1
             task = await task_manager.create_task(
                 task_type=TaskType.CRAWL_DATA,
                 task_name=f"Crawl {country.code.upper()} Data ({normalized_source})",

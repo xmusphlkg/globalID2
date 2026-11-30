@@ -12,7 +12,7 @@ from src.data.crawlers.ng import HISTORY_START_YEAR, DEFAULT_SCOPE, SITREP_URL, 
 from src.services.ingestion.artifacts import read_artifact
 
 
-async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR, capture_manifest_path=None, **options):
+async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR, end_year=None, capture_manifest_path=None, **options):
     from src.data.processors.ng import NigeriaNCDCUpdater
     NigeriaNCDCUpdater.normalize_source(source)
     if capture_manifest_path:
@@ -39,8 +39,8 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR
             response = await asyncio.to_thread(crawler.get, url)
             await writer.write(response.content, source_url=response.url, kind="ng_ncdc_index", metadata={"kind": kind})
             pages = discover_weekly_pages(response.content) if kind == "weekly" else discover_categories(response.content)
-            if kind == "weekly" and int(start_year) > HISTORY_START_YEAR:
-                pages = [url for url in pages if int(re.search(r"/weekly/(\d+)/", url)[1]) >= int(start_year)]
+            if kind == "weekly" and (int(start_year) > HISTORY_START_YEAR or end_year is not None):
+                pages = [url for url in pages if int(start_year) <= int(re.search(r"/weekly/(\d+)/", url)[1]) <= int(end_year or 9999)]
             for page_url in pages:
                 try:
                     response = await asyncio.to_thread(crawler.get, page_url)
@@ -56,14 +56,14 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR
                     failures.append({"url": page_url, "kind": f"{kind}_catalogue", "error": str(exc)})
         reports = list({r["url"]: r for r in reports}.values())
         excluded = []
-        if int(start_year) > HISTORY_START_YEAR:
+        if int(start_year) > HISTORY_START_YEAR or end_year is not None:
             selected = []
             for report in reports:
                 # Filtering catalogue report dates only; observation dates are
                 # still independently verified inside the captured PDF.
                 years = [int(year) for year in re.findall(r"\b20\d{2}\b", report.get("title", "") + " " + report.get("download_name", ""))]
                 year = report.get("year") or (max(years) if years else None)
-                if year is not None and year < int(start_year):
+                if year is not None and not int(start_year) <= year <= int(end_year or 9999):
                     excluded.append(report)
                 else:
                     selected.append(report)

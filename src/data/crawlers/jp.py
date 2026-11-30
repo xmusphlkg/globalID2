@@ -207,7 +207,7 @@ class JapanIDWRCrawler(BaseCrawler):
                         row.get("SurveillanceType", ""),
                     )
                     if all(key):
-                        merged[key] = (2, dict(row))
+                        merged[key] = (2, {**row, "SourceFreshness": "cache_fallback"})
         for csv_url in csv_urls:
             try:
                 table = self._download_csv_table(csv_url)
@@ -239,7 +239,7 @@ class JapanIDWRCrawler(BaseCrawler):
                 priority = 0 if source_kind == "zensu" else 1
                 existing = merged.get(key)
                 if existing is None or priority < existing[0]:
-                    merged[key] = (priority, row)
+                    merged[key] = (priority, {**row, "SourceFreshness": "live"})
 
         normalized = [row for _, row in merged.values()]
         normalized.sort(key=lambda r: (r["Current MMWR Year"], r["MMWR WEEK"], r["Disease"]))
@@ -261,6 +261,7 @@ class JapanIDWRCrawler(BaseCrawler):
                     "MMWR WEEK",
                     "Disease",
                     "SurveillanceType",
+                    "SourceFreshness",
                     "Current week",
                     "Current week, flag",
                 ],
@@ -398,6 +399,7 @@ class JapanIDWRCrawler(BaseCrawler):
         existing_weeks: Set[Tuple[int, int]],
         force: bool = False,
         fill_missing: bool = False,
+        revision_cycle: int | None = None,
     ) -> Tuple[List[str], List[str], List[str]]:
         logs: List[str] = []
         year_index_urls = self._discover_year_index_urls()
@@ -406,18 +408,27 @@ class JapanIDWRCrawler(BaseCrawler):
         selected_week_pages: List[str] = []
         latest_existing = max(existing_weeks) if existing_weeks else None
         current_year = datetime.now().year
+        archive_page = None
+        archive_pass = 0
+        if revision_cycle is not None and year_index_urls:
+            years = sorted(year_index_urls)
+            archive_pass, year_index = divmod(revision_cycle, len(years))
+            archive_page = years[year_index]
         if not force and not fill_missing:
             earliest_year = current_year - max(1, self.refresh_recent_years) + 1
             year_index_urls = [
                 url
                 for url in year_index_urls
                 if (match := re.search(r"/(20\d{2})/index\.html", url.lower()))
-                and int(match.group(1)) >= earliest_year
+                and (int(match.group(1)) >= earliest_year or url == archive_page)
             ]
+        archive_weeks = []
         discovered_week_pages: List[str] = []
         for year_url in year_index_urls:
             week_urls = self._discover_week_index_urls(year_url)
             discovered_week_pages.extend(week_urls)
+            if year_url == archive_page:
+                archive_weeks = sorted(week_urls, key=self._parse_year_week_from_url)
             logs.append(f"[discover] {year_url} -> {len(week_urls)} week pages")
             for week_url in week_urls:
                 y, w = self._parse_year_week_from_url(week_url)
@@ -449,6 +460,14 @@ class JapanIDWRCrawler(BaseCrawler):
             )
             if not fill_missing:
                 selected_week_pages = selected_week_pages[: self.max_candidate_csvs]
+
+        if archive_weeks and not force:
+            width = min(self.max_candidate_csvs, len(archive_weeks))
+            offset = archive_pass * width
+            for i in range(width):
+                week_page = archive_weeks[(offset + i) % len(archive_weeks)]
+                if week_page not in selected_week_pages:
+                    selected_week_pages.append(week_page)
 
         logs.append(f"[discover] missing week pages selected: {len(selected_week_pages)}")
 

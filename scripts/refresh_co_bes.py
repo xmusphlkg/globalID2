@@ -218,6 +218,11 @@ async def refresh_once(args, state: dict) -> dict:
     state.pop("error_type", None)
     current_year = datetime.now(ZoneInfo("America/Bogota")).year
     start_year = max(2025, current_year - 1)
+    previous_scan = state.get("history_checked_at")
+    if not previous_scan or datetime.now(timezone.utc) - datetime.fromisoformat(previous_scan) >= timedelta(days=30):
+        # New attachments and in-place PDF corrections can appear under older
+        # annual directories. Only changed source digests reach the importer.
+        start_year = 2025
     retry_urls = [*state.get("pending_reports", []),
                   *(item["url"] for item in state.get("failed_downloads", []))]
     retry_years = [int(match.group()) for url in retry_urls
@@ -285,6 +290,8 @@ async def refresh_once(args, state: dict) -> dict:
                        or state["unlisted_pending"]
                        else "up_to_date")
     state["finished_at"] = _utc_now()
+    if start_year == 2025 and state["status"] == "up_to_date":
+        state["history_checked_at"] = state["finished_at"]
     save_state(args.state_path, state)
     return state
 

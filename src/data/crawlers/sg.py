@@ -437,6 +437,7 @@ class SingaporeCDACrawler(BaseCrawler):
                 for raw in csv.DictReader(handle):
                     row = {str(key): _text(value) for key, value in raw.items()}
                     if row.get("Date") and row.get("SourceDiseaseCode"):
+                        row["SourceFreshness"] = "cache_fallback"
                         merged[(row["Date"], row["SourceDiseaseCode"])] = row
         for raw in fresh_rows:
             row = dict(raw)

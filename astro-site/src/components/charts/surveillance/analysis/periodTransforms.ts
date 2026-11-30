@@ -37,6 +37,16 @@ export function annualPoints(
   points: ResultPoint[],
   diagnostics: Diagnostic[],
 ): ResultPoint[] {
+  if (series.officialAnnualCases?.length) {
+    return series.officialAnnualCases.map((point) => {
+      const date = `${point.year}-01-01`;
+      return {
+        date, value: point.cases, quality: point.cases === null ? ["not_reported"] : ["provisional"],
+        period: { label: date, start: point.start, endExclusive: point.end_exclusive,
+          calendar: "source", precision: "exact" },
+      };
+    });
+  }
   if (!isAdditiveSeries(series)) {
     addDiagnostic(diagnostics, "not_additive", series.id, "error");
     return [];

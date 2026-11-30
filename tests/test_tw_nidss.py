@@ -515,6 +515,7 @@ def test_tw_updater_recovers_from_raw_monthly_cache_when_live_fetch_fails(tmp_pa
     assert result.source_latest_date.isoformat() == target_date
     assert result.rows == [
         {
+            "SourceFreshness": "cache_fallback",
             "Date": target_date,
             "RawDiseaseLabel": "登革熱",
             "DiseaseCode": "061",

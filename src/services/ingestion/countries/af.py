@@ -15,6 +15,7 @@ from src.data.crawlers.af import (
 )
 from src.data.crawlers.za_cache import NICDReportCache
 from src.data.processors.af import AfghanistanNDSRUpdater
+from src.core.source_revision import revision_batch
 from src.services.ingestion.artifacts import read_artifact
 
 
@@ -71,7 +72,7 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR
             pending.extend(item for item in directories if item not in seen and item not in pending)
             for report in linked:
                 reports[report["pdf_url"]] = report
-        selected = sorted(reports.values(), key=lambda r: (r["listed_year"] or 0, r["pdf_url"]), reverse=True)[:int(max_reports)]
+        selected = revision_batch(sorted(reports.values(), key=lambda r: (r["listed_year"] or 0, r["pdf_url"]), reverse=True), max_reports, options.get("revision_cycle"))
         for report in selected:
             try:
                 payload, receipt = await asyncio.to_thread(
@@ -86,7 +87,7 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR
                                metadata={"endpoint": "report", "report": report, **receipt})
         plan = {"reports": selected, "explicit_urls": explicit_urls, "failures": failures,
                 "directories": sorted(seen), "pending_directories": sorted(set(pending) - seen),
-                "max_reports": int(max_reports), "discovered_reports": len(reports),
+                "max_reports": int(max_reports), "revision_cycle": options.get("revision_cycle"), "discovered_reports": len(reports),
                 "start_year": int(start_year), "end_year": upper,
                 "captured_at": datetime.now(timezone.utc).isoformat()}
         await writer.write(json.dumps(plan, sort_keys=True).encode(), source_url=INDEX_URL,
@@ -161,7 +162,7 @@ def organize(artifacts, *, updater, source=DEFAULT_SCOPE, **options):
     directory_failures = {item["url"] for item in plan["failures"] if item["stage"] == "directory"}
     if set(plan["directories"]) - seen_directories != directory_failures or seen_directories - set(plan["directories"]):
         raise AfghanistanNDSRContractError("Captured NDSR directory chain is incomplete")
-    selected = sorted(discovered.values(), key=lambda r: (r["listed_year"] or 0, r["pdf_url"]), reverse=True)[:int(plan["max_reports"])]
+    selected = revision_batch(sorted(discovered.values(), key=lambda r: (r["listed_year"] or 0, r["pdf_url"]), reverse=True), plan["max_reports"], plan.get("revision_cycle"))
     if selected != plan["reports"]:
         raise AfghanistanNDSRContractError("NDSR plan differs from captured links and explicit URLs")
     expected = {r["pdf_url"]: r for r in selected}

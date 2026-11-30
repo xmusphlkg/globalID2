@@ -93,6 +93,7 @@ def build_disease_site_data(
             "point_granularities": entry.get("point_granularities") or [],
             "point_series_codes": entry.get("point_series_codes") or [],
             "point_data_layers": entry.get("point_data_layers") or [],
+            **({"official_annual_cases": entry["official_annual_cases"]} if entry.get("official_annual_cases") else {}),
         }
         if ri:
             compact_entry["ri"] = ri

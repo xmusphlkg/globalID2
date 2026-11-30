@@ -71,14 +71,15 @@ def test_au_prefers_nearly_complete_live_snapshot_over_stale_archive_rows() -> N
     assert rows is live
 
 
-def test_au_uses_archive_for_materially_partial_live_snapshot() -> None:
-    live = [{"row": "1"}]
-    archive = [{"row": "1"}, {"row": "2"}]
+def test_au_partial_live_snapshot_wins_over_an_older_cache_for_the_same_month() -> None:
+    revised = {"Date": "2024-12-01", "RawDiseaseLabel": "Pertussis", "Cases": "0"}
+    other = {**revised, "RawDiseaseLabel": "Cholera", "Cases": "2"}
+    archive = [{**revised, "Cases": "60"}, other]
 
-    label, rows = AUMonthlyUpdater._select_candidate_rows(live, archive, [])
+    label, rows = AUMonthlyUpdater._select_candidate_rows([revised], archive, [])
 
-    assert label == "raw archive"
-    assert rows is archive
+    assert "live fetch" in label
+    assert rows == [revised, {**other, "SourceFreshness": "cache_fallback"}]
 
 
 def test_ch_uses_api_completeness_instead_of_country_level_guess(tmp_path) -> None:

@@ -1,3 +1,5 @@
+import type { OfficialAnnualCases } from "../../countryDataset";
+
 export type Language = "en" | "zh" | "fr";
 export type Labels = Record<Language, string>;
 export type Measure = "cases" | "deaths" | "incidence_rates" | "source_value";
@@ -68,6 +70,7 @@ export interface SurveillanceSeries {
   definitionId: string | null;
   comparability: "direct" | "conditional" | "not_comparable" | "unknown";
   observations: Observation[];
+  officialAnnualCases?: OfficialAnnualCases[];
   events: Array<{ date: string; label: string }>;
   provenance: Provenance;
   loading: "ready" | "unloaded";

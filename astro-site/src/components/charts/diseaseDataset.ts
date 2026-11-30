@@ -1,5 +1,5 @@
 import { surveillanceData } from "../../lib/surveillance-data.ts";
-import { decodeCompactIncidence, type SourceSeriesMetadata } from './countryDataset';
+import { decodeCompactIncidence, type OfficialAnnualCases, type SourceSeriesMetadata } from './countryDataset';
 import { localizedRegionName } from '../../utils/i18n';
 
 export interface DiseaseDatasetSeriesEntry {
@@ -18,6 +18,7 @@ export interface DiseaseDatasetSeriesEntry {
   point_granularities?: (string | null)[];
   point_series_codes?: (string | null)[];
   point_data_layers?: (string | null)[];
+  official_annual_cases?: OfficialAnnualCases[];
   total_cases: number;
   total_deaths?: number;
   provisional_from?: string | null;
@@ -82,6 +83,7 @@ interface CompactDiseaseDatasetSeriesEntry {
   point_granularities?: (string | null)[];
   point_series_codes?: (string | null)[];
   point_data_layers?: (string | null)[];
+  official_annual_cases?: OfficialAnnualCases[];
   data_layer?: string;
   projection_policy?: string;
   loss_risk?: string | null;
@@ -147,6 +149,7 @@ function normalizeDiseaseDataset(raw: DiseaseDataset | CompactDiseaseDataset): D
           point_granularities: entry.point_granularities ?? [],
           point_series_codes: entry.point_series_codes ?? [],
           point_data_layers: entry.point_data_layers ?? [],
+          official_annual_cases: entry.official_annual_cases,
           total_cases: entry.tc ?? 0,
           total_deaths: entry.td ?? 0,
           provisional_from: entry.pf,

@@ -829,6 +829,7 @@ CREATE TABLE public_disease_series (
 	cases INTEGER[] NOT NULL,
 	deaths INTEGER[] NOT NULL,
 	incidence DOUBLE PRECISION[] NOT NULL,
+	official_annual_cases JSONB,
 	granularity VARCHAR(40) NOT NULL,
 	data_layer VARCHAR(40) NOT NULL,
 	source_series_code VARCHAR(180),

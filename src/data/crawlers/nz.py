@@ -71,7 +71,12 @@ _FILENAME_PATTERN = re.compile(
 # Unicode superscript footnote markers to strip from disease names
 _FOOTNOTE_PATTERN = re.compile(r"[¹²³⁴⁵⁶⁷⁸⁹⁰]+$")
 
-_NON_NATIONAL_PDF_HINTS = ("rolling", "dhb", "district")
+_NON_NATIONAL_HINTS = ("rolling", "dhb", "district", "agegroup", "age-group", "age group", "agestandard", "ethnic", "annual")
+
+
+def _national_candidate(name: str) -> bool:
+    stem = Path(name).stem.lower()
+    return not any(hint in stem for hint in _NON_NATIONAL_HINTS) and not re.search(r"(?:^|[0-9_ -])ages?(?:[0-9_ -]|$)|(?:byage|agenational|nationalage)", stem)
 
 DHB_TOTAL_CSV_URL = (
     "https://raw.githubusercontent.com/ESR-NZ/Notifiable-Diseases-Annual-Dashboard-/main/data/DHB_Total.csv"
@@ -121,7 +126,7 @@ def _is_national_filename(name: str) -> bool:
     """Return true when a NZ surveillance archive member is the national file."""
     filename = Path(name).name.lower()
     stem = filename.rsplit(".", 1)[0]
-    return "national" in stem or stem.endswith("nat")
+    return _national_candidate(name) and ("national" in stem or stem.endswith("nat"))
 
 
 def _select_national_pdf(pdf_files: List[str]) -> Optional[str]:
@@ -133,15 +138,7 @@ def _select_national_pdf(pdf_files: List[str]) -> Optional[str]:
     if national_pdfs:
         return min(national_pdfs, key=lambda value: (len(Path(value).name), value.lower()))
 
-    non_rolling_pdfs = [
-        name
-        for name in pdf_files
-        if not any(hint in Path(name).name.lower() for hint in _NON_NATIONAL_PDF_HINTS)
-    ]
-    if non_rolling_pdfs:
-        return non_rolling_pdfs[0]
-
-    return pdf_files[0]
+    return next((name for name in pdf_files if _national_candidate(name)), None)
 
 
 class NewZealandPHFCrawler(BaseCrawler):
@@ -395,6 +392,7 @@ class NewZealandPHFCrawler(BaseCrawler):
         monthly_items: List[Dict[str, Any]] = []
         try:
             with zipfile.ZipFile(io.BytesIO(response.content)) as outer_zip:
+                by_month = {}
                 for name in outer_zip.namelist():
                     match = re.search(r"(\d{4})-?(\d{2})", name)
                     if not match:
@@ -402,7 +400,13 @@ class NewZealandPHFCrawler(BaseCrawler):
                     year = int(match.group(1))
                     month = int(match.group(2))
 
-                    if name.endswith(".zip"):
+                    if not 1 <= month <= 12 or year != report["year"]:
+                        continue
+                    if name.lower().endswith((".pdf", ".zip")):
+                        by_month.setdefault((year, month), []).append(name)
+                for (year, month), filenames in sorted(by_month.items()):
+                    name = next((n for n in filenames if n.lower().endswith(".zip") and _national_candidate(n)), None)
+                    if name:
                         with outer_zip.open(name) as f:
                             monthly_items.append({
                                 "year": year,
@@ -411,7 +415,10 @@ class NewZealandPHFCrawler(BaseCrawler):
                                 "filename": name,
                                 "type": "zip",
                             })
-                    elif name.endswith(".pdf"):
+                    else:
+                        name = _select_national_pdf([n for n in filenames if n.lower().endswith(".pdf")])
+                        if not name:
+                            continue
                         with outer_zip.open(name) as f:
                             monthly_items.append({
                                 "year": year,
@@ -541,16 +548,14 @@ class NewZealandPHFCrawler(BaseCrawler):
             # Fallback: assume data starts at row 4
             data_start = 4
 
+        # A blank monthly count can sit next to a valid cumulative count.
+        # Identify the optional spacer from the header on the national form.
         value_col_offset = 0
-        for row_idx in range(data_start, min(ws.max_row + 1, data_start + 8)):
-            disease_raw = ws.cell(row=row_idx, column=1).value
-            if not disease_raw or not str(disease_raw).strip():
-                continue
-            col_b_cases = self._safe_int(ws.cell(row=row_idx, column=2).value)
-            col_c_cases = self._safe_int(ws.cell(row=row_idx, column=3).value)
-            if col_b_cases is None and col_c_cases is not None:
-                value_col_offset = 1
-            break
+        for cells in ws.iter_rows(min_row=1, max_row=min(5, ws.max_row), min_col=2, max_col=3, values_only=True):
+            matches = [i for i, cell in enumerate(cells) if "cases" in str(cell or "").lower()]
+            if matches:
+                value_col_offset = matches[0]
+                break
 
         for row_idx in range(data_start, ws.max_row + 1):
             disease_raw = ws.cell(row=row_idx, column=1).value
@@ -595,13 +600,13 @@ class NewZealandPHFCrawler(BaseCrawler):
             prev_rate_val = ws.cell(row=row_idx, column=7 + value_col_offset).value
             prev_rate = self._safe_float(prev_rate_val)
 
-            if cases is None and cumulative is None:
+            if cases is None:
                 continue
 
             rows.append({
                 "Date": report_date.isoformat(),
                 "RawDiseaseLabel": disease_name,
-                "Cases": str(cases if cases is not None else 0),
+                "Cases": str(cases),
                 "CumulativeTotal": str(cumulative) if cumulative is not None else "",
                 "Rate": str(rate) if rate is not None else "",
                 "PrevYearCases": str(prev_cases) if prev_cases is not None else "",

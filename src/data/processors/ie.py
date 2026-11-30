@@ -299,6 +299,7 @@ class IEWeeklyUpdater:
         existing_weeks: Optional[Set[Tuple[int, int]]] = None,
         start_year: Optional[int] = None,
         save_raw: bool = False,
+        selected_periods=None,
         raw_dir: Optional[Path] = None,
     ) -> IEUpdateFetchResult:
         """Fetch the revision window, missing weeks, or full HPSC history."""
@@ -328,7 +329,9 @@ class IEWeeklyUpdater:
         ]
         planned_weeks: Optional[List[Tuple[int, int]]] = None
         try:
-            if force or fill_missing:
+            if selected_periods is not None:
+                planned_weeks = [tuple(p) for p in selected_periods]
+            elif force or fill_missing:
                 source_earliest, source_latest = crawler.fetch_source_bounds()
                 effective_earliest = source_earliest
                 if selected_start_year > source_earliest.year:

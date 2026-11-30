@@ -6,6 +6,7 @@ import json
 
 from src.data.crawlers.bd_dengue import DEFAULT_SCOPE, BangladeshDGHSDengueCrawler, directory_url, discover_reports, parse_report
 from src.data.processors.bd_dengue import BangladeshDGHSDengueUpdater
+from src.core.source_revision import revision_batch
 from src.services.ingestion.artifacts import read_artifact
 
 
@@ -18,7 +19,10 @@ async def collect(writer, *, source=DEFAULT_SCOPE, crawler_type=BangladeshDGHSDe
     plan = {"retrieved_at": retrieved, "listings": [], "selected_reports": [], "captured_reports": [], "failed_downloads": [], "coverage_complete": False}
     try:
         discovered = {}
-        for page in range(1, int(max_pages) + 1):
+        cycle = options.get("revision_cycle")
+        pages = [1] if cycle is not None else list(range(1, int(max_pages) + 1))
+        report_pass = cycle
+        for page in pages:
             url = directory_url(page)
             listing = await asyncio.to_thread(crawler.get, url)
             await writer.write(listing.content, source_url=url, kind="html_report", metadata={"endpoint": "bd_dghs_listing", "page": page, "retrieved_at": retrieved})
@@ -28,12 +32,16 @@ async def collect(writer, *, source=DEFAULT_SCOPE, crawler_type=BangladeshDGHSDe
                 if report["url"] in discovered:
                     raise ValueError("DGHS pagination repeated a publication")
                 discovered[report["url"]] = report
-            if page >= last_page or len(discovered) >= int(max_reports):
+            if cycle is not None:
+                if page == 1 and int(max_pages) > 1 and last_page > 1:
+                    report_pass, offset = divmod(cycle, last_page - 1)
+                    pages.append(2 + offset)
+            elif page >= last_page or len(discovered) >= int(max_reports):
                 break
-        selected = [r for r in discovered.values() if (start_year is None or int(r["date"][:4]) >= int(start_year)) and (not months or (int(r["date"][:4]), int(r["date"][5:7])) in months)]
+        selected = [r for r in discovered.values() if (start_year is None or int(r["date"][:4]) >= int(start_year)) and (options.get("end_year") is None or int(r["date"][:4]) <= int(options["end_year"])) and (not months or (int(r["date"][:4]), int(r["date"][5:7])) in months)]
         selected.sort(key=lambda r: (r["date"], r["url"]), reverse=True)
         plan["discovered_reports"] = len(discovered)
-        plan["selected_reports"] = selected[:int(max_reports)]
+        plan["selected_reports"] = revision_batch(selected, max_reports, report_pass)
         for report in plan["selected_reports"]:
             try:
                 response = await asyncio.to_thread(crawler.get, report["url"])

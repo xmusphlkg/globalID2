@@ -5,6 +5,7 @@ import os
 import shutil
 from datetime import date, datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -621,6 +622,7 @@ async def test_br_import_ntra_bypasses_stale_work_disorder_mapping(
 
         async def execute(self, _statement, params=None):
             self.upsert_rows = params
+            return SimpleNamespace(rowcount=len(params))
 
     db = CapturingSession()
     result = await updater.import_rows(

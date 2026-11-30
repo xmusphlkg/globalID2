@@ -119,3 +119,14 @@ def test_partial_measles_table_cannot_reach_store(monkeypatch):
     with pytest.raises(ValueError, match="Incomplete CDC measles archive for 2021"):
         organize([artifact], updater=USWeeklyUpdater(), source="nndss_api",
                  archive_years=(2021,), measles_only_years=(2021,))
+
+
+def test_live_cdc_numeric_revisions_keep_authority_out_of_archive_rows(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    saved = artifacts(tmp_path)
+    saved[0].source_url = "https://data.cdc.gov/resource/x9gk-5huc.csv"
+    fetched = organize(saved, updater=USWeeklyUpdater(), source="all", archive_years=(2020,))
+    current = [r for r in fetched.series_rows if r["Source"] == "US CDC NNDSS" and not r["ArchiveTableID"]]
+    assert any(r.get("AuthoritativeRevision") == "true" for r in current)
+    assert all(not r.get("AuthoritativeRevision") for r in current if not r["Cases"])
+    assert all(not r.get("AuthoritativeRevision") for r in fetched.series_rows if r.get("ArchiveTableID"))

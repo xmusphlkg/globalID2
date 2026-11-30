@@ -7,11 +7,11 @@ from src.data.processors.ar import ArgentinaBENUpdater
 from src.services.ingestion.artifacts import read_artifact
 
 
-async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR, force=False, **options):
+async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR, end_year=None, force=False, **options):
     ArgentinaBENUpdater.normalize_source(source)
     crawler = ArgentinaBENCrawler()
     try:
-        refs, indexes, failures = await asyncio.to_thread(crawler.discover, start_year=start_year or HISTORY_START_YEAR)
+        refs, indexes, failures = await asyncio.to_thread(crawler.discover, start_year=start_year or HISTORY_START_YEAR, **({"end_year": end_year} if end_year is not None else {}))
         for url, payload in indexes:
             await writer.write(payload, source_url=url, kind="ar_ben_index", metadata={"role": "archive_discovery"})
         success = 0

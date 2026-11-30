@@ -12,6 +12,7 @@ from src.data.crawlers.mv import (
     MaldivesContractError, MaldivesHPACrawler, discover_reports, discover_pdfs, parse_report_pdf,
 )
 from src.data.processors.mv import MaldivesHPAUpdater
+from src.core.source_revision import revision_batch
 from src.services.ingestion.artifacts import read_artifact
 
 
@@ -41,7 +42,7 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR
             refs, pages = discover_reports(response.content, url, start_year=start_year, end_year=upper)
             pending.extend(u for u in pages if u not in seen)
             reports.update({r["url"]: r for r in refs})
-        selected = sorted(reports.values(), key=lambda r: (r["year"], r["month"], r["url"]), reverse=True)[:int(max_reports)]
+        selected = revision_batch(sorted(reports.values(), key=lambda r: (r["year"], r["month"], r["url"]), reverse=True), max_reports, options.get("revision_cycle"))
         captured = []
         for ref in selected:
             try:
@@ -61,7 +62,7 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR
                 failures.append({"url": report["pdf_url"], "stage": "pdf", "error": str(exc)})
         plan = {"source": source, "start_year": int(start_year), "end_year": upper,
                 "directories": sorted(seen), "reports": list(reports.values()), "selected": selected,
-                "captured": captured, "failures": failures, "max_reports": int(max_reports),
+                "captured": captured, "failures": failures, "max_reports": int(max_reports), "revision_cycle": options.get("revision_cycle"),
                 "retrieved_at": datetime.now(timezone.utc).isoformat(),
                 "unverified_channels": {"dengue_weekly": "no_public_report_discovered", "sidas": "not_a_verified_public_api"}}
         await writer.write(json.dumps(plan, ensure_ascii=False, sort_keys=True).encode(), source_url=INDEX_URL,
@@ -91,7 +92,7 @@ def organize(artifacts, *, updater, source=DEFAULT_SCOPE, **options):
         discovered.update({r["url"]: r for r in refs})
     if set(plan["directories"]) != linked_pages or discovered != {r["url"]: r for r in plan["reports"]}:
         raise MaldivesContractError("Report plan differs from captured official directory links")
-    selected = sorted(discovered.values(), key=lambda r: (r["year"], r["month"], r["url"]), reverse=True)[:plan["max_reports"]]
+    selected = revision_batch(sorted(discovered.values(), key=lambda r: (r["year"], r["month"], r["url"]), reverse=True), plan["max_reports"], plan.get("revision_cycle"))
     if selected != plan["selected"]:
         raise MaldivesContractError("Selected Maldives reports differ from frozen discovery")
     details = [a for a in artifacts if a.metadata_.get("endpoint") == "detail"]

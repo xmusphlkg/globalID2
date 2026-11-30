@@ -254,6 +254,16 @@ function ExplorerWorkspace({
       <div className="surveillance-heading">
         {(title || presentation === "compact") && <strong>{title ?? label("title", lang)}</strong>}
         <div className="surveillance-actions">
+          {context.kind !== "report" && (config.aggregation === "annual" ||
+            selectedSeries(catalog, config).some((series) => series.officialAnnualCases?.length)) && (
+            <button
+              type="button"
+              aria-pressed={config.aggregation === "annual"}
+              onClick={() => patch({ aggregation: config.aggregation === "annual" ? "native" : "annual", window: null })}
+            >
+              {label("annual", lang)}
+            </button>
+          )}
           {expanded && (
             <MeasureSelect config={config} catalog={catalog} lang={lang} patch={patch} />
           )}

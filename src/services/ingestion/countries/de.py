@@ -86,7 +86,8 @@ def organize(artifacts, *, updater, source, weeks, force=False, **options):
                     _text(cached.get("GeographyKey")) or NATIONAL_GEOGRAPHY_KEY,
                 )
                 if all(key):
-                    merged[key] = {key: _text(value) for key, value in cached.items()}
+                    merged[key] = {name: _text(value) for name, value in cached.items()}
+                    merged[key]["SourceFreshness"] = "cache_fallback"
         elif artifact.kind == "rki_zip":
             region = artifact.metadata_["region"]
             fresh.extend(

@@ -183,7 +183,7 @@ def discover_monthly_report(payload: bytes, *, disease_code: str, year: int):
 
 def plan_history_reports(histories, *, disease_codes=None, start_year=None, end_year=None,
                          mode="incremental", report_offset=0, max_reports=DEFAULT_MAX_REPORTS,
-                         resume_plan_hash=None, recent_years=3, as_of=None):
+                         resume_plan_hash=None, recent_years=3, as_of=None, revision_cycle=None):
     """Bound requests to a deterministic, hash-identified discovery snapshot.
 
     Incremental runs recheck the most recent advertised closed years, including
@@ -208,6 +208,9 @@ def plan_history_reports(histories, *, disease_codes=None, start_year=None, end_
     }
     advertised = sorted({year for mapping in links.values() for year in mapping if first <= year <= last}, reverse=True)
     selected_years = advertised[:recent_years] if mode == "incremental" else advertised
+    if mode == "incremental" and revision_cycle is not None:
+        from src.core.source_revision import revision_batch
+        selected_years = revision_batch(advertised, recent_years, revision_cycle)
     plan = [
         {"disease_code": contract.code, "year": year, "url": links[contract.code][year]}
         for year in selected_years for contract in contracts

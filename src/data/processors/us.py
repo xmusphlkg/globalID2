@@ -228,6 +228,7 @@ def _build_normalized_record(
         "Diseases": label,
         "DiseasesCN": label,
         "Cases": current_week_cases,
+        **({"AuthoritativeRevision": "true"} if row.get("_live_nndss") is True and _parse_int(current_week_cases) is not None else {}),
         "SourceValueRaw": raw_current_week,
         "MissingValueStatus": missing_value_status,
         "Deaths": "",
@@ -521,33 +522,6 @@ class USWeeklyUpdater:
             db, self.country_code, source_id=source_id
         )
 
-    async def _get_source_latest_dates(
-        self,
-        db: AsyncSession,
-        source_names: Iterable[str],
-    ) -> Dict[str, date]:
-        names = sorted({_normalize_text(name) for name in source_names if _normalize_text(name)})
-        if not names:
-            return {}
-        result = await db.execute(
-            text(
-                """
-                SELECT dr.data_source, MAX(dr.time)
-                FROM disease_records dr
-                JOIN countries c ON c.id = dr.country_id
-                WHERE c.code = :code
-                  AND dr.data_source = ANY(:source_names)
-                GROUP BY dr.data_source
-                """
-            ),
-            {"code": self.country_code, "source_names": names},
-        )
-        latest: Dict[str, date] = {}
-        for source_name, max_time in result.fetchall():
-            if max_time is not None:
-                latest[_normalize_text(source_name)] = max_time.date()
-        return latest
-
     async def import_rows(
         self,
         db: AsyncSession,
@@ -575,11 +549,6 @@ class USWeeklyUpdater:
                 db, source_id=NHSS_MAPPING_SOURCE_ID
             ),
         }
-        source_latest_dates = await self._get_source_latest_dates(
-            db,
-            (row.get("Source", self.source_name) for row in rows),
-        )
-
         upsert_rows: List[Dict[str, object]] = []
         skipped_unmapped = 0
         skipped_missing_cases = 0
@@ -611,14 +580,6 @@ class USWeeklyUpdater:
                 _normalize_text(row.get("Frequency", default_frequency)).lower()
                 or default_frequency
             )
-            db_source_latest = source_latest_dates.get(row_source)
-            if not force and db_source_latest is not None and frequency == "weekly":
-                revision_start = db_source_latest - timedelta(
-                    weeks=NNDSS_REVISION_LOOKBACK_WEEKS
-                )
-                if day.date() < revision_start:
-                    continue
-
             label = _normalize_text(row.get("RawDiseaseLabel", "") or row.get("Diseases", ""))
             disease_id = mapping_dict.get(normalize_mapping_key(label))
             if disease_id is None:

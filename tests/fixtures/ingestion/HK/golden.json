@@ -12,7 +12,8 @@
       "Source": "Hong Kong, China CHP Notifiable Infectious Diseases",
       "SourceURL": "https://www.chp.gov.hk/files/misc/nid2026en.csv",
       "DatasetStatus": "provisional",
-      "IsProvisional": "true"
+      "IsProvisional": "true",
+      "AuthoritativeRevision": "true"
     },
     {
       "Date": "2026-02-01",
@@ -26,7 +27,8 @@
       "Source": "Hong Kong, China CHP Notifiable Infectious Diseases",
       "SourceURL": "https://www.chp.gov.hk/files/misc/nid2026en.csv",
       "DatasetStatus": "provisional",
-      "IsProvisional": "true"
+      "IsProvisional": "true",
+      "AuthoritativeRevision": "true"
     }
   ],
   "observations": [

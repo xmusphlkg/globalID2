@@ -47,6 +47,14 @@ export interface SourceSeriesMetadata {
   calendar?: string | null;
 }
 
+export interface OfficialAnnualCases {
+  year: number;
+  cases: number | null;
+  as_of: string;
+  start: string;
+  end_exclusive: string;
+}
+
 export interface CountryDatasetSeriesEntry {
   snapshot_version?: string;
   recorded_at_as_of?: string | null;
@@ -66,6 +74,7 @@ export interface CountryDatasetSeriesEntry {
   point_granularities?: (string | null)[];
   point_series_codes?: (string | null)[];
   point_data_layers?: (string | null)[];
+  official_annual_cases?: OfficialAnnualCases[];
   point_quality_statuses?: string[];
   period_starts?: (string | null)[];
   period_ends_exclusive?: (string | null)[];
@@ -157,6 +166,7 @@ interface CompactCountryDatasetSeriesEntry {
   point_granularities?: (string | null)[];
   point_series_codes?: (string | null)[];
   point_data_layers?: (string | null)[];
+  official_annual_cases?: OfficialAnnualCases[];
   data_layer?: string;
   projection_policy?: string;
   loss_risk?: string | null;
@@ -265,6 +275,7 @@ function normalizeCountryDataset(
           point_granularities: entry.point_granularities ?? [],
           point_series_codes: entry.point_series_codes ?? [],
           point_data_layers: entry.point_data_layers ?? [],
+          official_annual_cases: entry.official_annual_cases,
           total_cases: canonicalTotal(entry.c, entry.tc),
           total_deaths: canonicalTotal(entry.d, entry.td),
           latest_cases: entry.lc ?? null,

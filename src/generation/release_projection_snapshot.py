@@ -15,7 +15,7 @@ from src.generation.site_data_writer import _write_if_changed, remove_stale_json
 
 SERIES_FIELDS = (
     "dates", "cases", "deaths", "incidence_rates", "period_granularity",
-    "data_layer", "selected_series_codes", "point_series_codes",
+    "data_layer", "selected_series_codes", "point_series_codes", "official_annual_cases",
 )
 
 

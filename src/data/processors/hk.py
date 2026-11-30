@@ -205,20 +205,20 @@ class HKMonthlyUpdater:
         else:
             prior_candidate = self._recent_rows_from_snapshot(prior_rows) if prior_rows else []
 
-        candidates: List[Tuple[str, List[Dict[str, str]], int]] = []
         if live_rows:
-            candidates.append(("live fetch", live_rows, 1))
-        if prior_candidate:
-            candidates.append(("previous CSV snapshot", prior_candidate, 0))
+            from src.services.ingestion.countries.monthly_refresh import merge_monthly_refresh
 
-        if not candidates:
-            if live_error is not None:
-                raise live_error
+            for row in live_rows:
+                row["AuthoritativeRevision"] = "true"
+            requested = months or {(int(row["Year"]), int(row["Month"])) for row in live_rows}
+            rows, _ = merge_monthly_refresh(live_rows, prior_candidate, requested_months=requested, country_code="HK")
+        elif prior_candidate:
+            rows = [{**row, "SourceFreshness": "cache_fallback"} for row in prior_candidate]
+            logs.append(f"[recovery] using previous CSV snapshot with {len(rows)} rows")
+        elif live_error is not None:
+            raise live_error
+        else:
             raise RuntimeError("HK crawler produced no usable rows")
-
-        selected_label, rows, _ = max(candidates, key=lambda item: (len(item[1]), item[2]))
-        if selected_label != "live fetch":
-            logs.append(f"[recovery] using {selected_label} with {len(rows)} rows")
 
         return HKUpdateFetchResult(
             rows=rows,
@@ -410,11 +410,13 @@ class HKMonthlyUpdater:
                     "data_source": bucket["data_source"],
                     "metadata": json.dumps(metadata_obj, ensure_ascii=False),
                     "raw_data": json.dumps(bucket["raw_rows"], ensure_ascii=False),
+                    "allow_overwrite": all(row.get("SourceFreshness") != "cache_fallback" for row in bucket["raw_rows"]),
                 }
             )
 
+        imported = 0
         if upsert_rows:
-            await db.execute(
+            result = await db.execute(
                 text(
                     """
                     INSERT INTO disease_records (
@@ -432,12 +434,13 @@ class HKMonthlyUpdater:
                         data_source = EXCLUDED.data_source,
                         metadata = EXCLUDED.metadata,
                         raw_data = EXCLUDED.raw_data
+                    WHERE :allow_overwrite
                     """
                 ),
                 upsert_rows,
             )
 
-        imported = len(upsert_rows)
+            imported = result.rowcount if result.rowcount >= 0 else len(upsert_rows)
         logger.info(
             "HK monthly import complete: upserted {} rows, skipped_unmapped {}",
             imported,

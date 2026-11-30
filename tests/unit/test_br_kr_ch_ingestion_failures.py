@@ -362,7 +362,7 @@ async def test_kr_partial_fetch_cannot_be_selected_as_live(artifact_db, monkeypa
     assert live.metadata_["live_fetch_failed"] is True
     updater = KRMonthlyUpdater(output_csv=history)
     actual = kr.organize([selected[0], live], updater=updater, **options("KR", history))
-    assert actual.rows == updater._load_rows(history)
+    assert actual.rows == [{**row, "SourceFreshness": "cache_fallback"} for row in updater._load_rows(history)]
 
 
 def test_br_contiguous_cache_prefix_remains_valid_when_later_month_unavailable(tmp_path, monkeypatch):

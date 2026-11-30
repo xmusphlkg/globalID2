@@ -219,12 +219,36 @@ def _revision_identity(row: Mapping[str, Any]) -> tuple[Any, ...]:
     )
 
 
+def _published_at(raw: Mapping[str, Any]) -> datetime | None:
+    stamp = raw.get("SourcePublishedAt")
+    if not stamp:
+        return None
+    try:
+        return _as_utc(datetime.fromisoformat(str(stamp)))
+    except ValueError:
+        return None
+
+
+def _nndss_reported_fields(row: Mapping[str, Any]) -> dict[str, str]:
+    if (row.get("metadata") or {}).get("source_id") != "SRC_US_NNDSS":
+        return {}
+    raw = row.get("raw_data") or {}
+    # The current-week value can stay unchanged while the published CDC
+    # cumulative totals or the meaning of an empty cell change.
+    keys = ("MMWRYear", "MMWRWeek", "CurrentWeekFlag", "Previous52WeekMax",
+            "Previous52WeekMaxFlag", "CumulativeYTDCurrentYear",
+            "CumulativeYTDCurrentYearFlag", "CumulativeYTDPreviousYear",
+            "CumulativeYTDPreviousYearFlag")
+    return {key: str(raw[key]).strip() for key in keys if raw.get(key) not in (None, "")}
+
+
 def _revision_state(row: Mapping[str, Any]) -> str:
     # Retrieval timestamps and raw artifact locations may change on a routine
     # refresh. Preserve them in snapshots, but only create a new value revision
     # when the reported observation or its interpretation actually changes.
     state = {key: row.get(key) for key in _REVISION_COMPARISON_COLUMNS}
     metadata = row.get("metadata") or {}
+    state["nndss_reported_fields"] = _nndss_reported_fields(row)
     state["interpretation"] = {
         key: metadata.get(key)
         for key in (
@@ -377,9 +401,17 @@ async def _persist_observation_revisions_batch(
     if not seed_current_state and changed_observations is not None:
         # Capture the accepted database state, not the incoming proposal or
         # PostgreSQL upsert count. Seeding pre-existing history is not a change.
-        changed_observations.extend(
-            {key: row[key] for key in _REVISION_KEY_COLUMNS} for row in inserts
-        )
+        for row in inserts:
+            change = {key: row[key] for key in _REVISION_KEY_COLUMNS}
+            changed_observations.append(change)
+            raw = _nndss_reported_fields(row)
+            if (row["geography_key"] == "country:US:national"
+                    and raw.get("MMWRWeek") in {"52", "53"} and raw.get("MMWRYear", "").isdigit()):
+                # A year-end source row can replace the annual value for
+                # both its own MMWR year and the preceding comparison year.
+                year = int(raw["MMWRYear"])
+                for annual_year in (year - 1, year):
+                    changed_observations.append({**change, "time": datetime(annual_year, 1, 1, tzinfo=timezone.utc)})
     statement = pg_insert(DiseaseSeriesObservationRevision.__table__)
     statement = statement.on_conflict_do_nothing(
         constraint="uq_disease_series_observation_revision"
@@ -739,7 +771,7 @@ class SeriesObservationStore:
                 if any(
                     previous.get(field) != observation.get(field)
                     for field in comparable_fields
-                ):
+                ) or _nndss_reported_fields(previous) != _nndss_reported_fields(observation):
                     raise ValueError(
                         "Conflicting source rows share a disease series observation "
                         f"identity: {identity}"
@@ -885,6 +917,9 @@ class SeriesObservationStore:
             row for row in built.observations if row["series_code"] in available_codes
         ]
         skipped_registry = len(built.observations) - len(observations)
+        observations = await self._exclude_superseded_files(
+            db, observations, authoritative_window=authoritative_window_start is not None,
+        )
         history = (
             await self._load_recent_history(
                 db, observations, policy,
@@ -1084,6 +1119,43 @@ class SeriesObservationStore:
             ),
         )
 
+    @staticmethod
+    async def _exclude_superseded_files(db, observations, *, authoritative_window):
+        # The caller already holds the country mutation lock. Rotating through
+        # older bulletins can encounter a previous edition of an accepted fact.
+        # Only the publisher's timestamp orders official editions. A cache can
+        # recover a missing identity, but cannot supersede an existing value.
+        candidates = {}
+        for row in observations:
+            raw = row.get("raw_data") or {}
+            cached = raw.get("SourceFreshness") == "cache_fallback"
+            published = _published_at(raw)
+            if cached or published is not None:
+                candidates[_revision_identity(row)] = (cached, published)
+        if not candidates:
+            return observations
+        if authoritative_window and any(cached for cached, _ in candidates.values()):
+            raise ValueError("An authoritative source window requires live source coverage")
+
+        table = DiseaseSeriesObservation.__table__
+        keys = [table.c[key] for key in _REVISION_KEY_COLUMNS]
+        identities = list(candidates)
+        superseded = set()
+        for offset in range(0, len(identities), _WRITE_BATCH_SIZE):
+            result = await db.execute(select(*keys, table.c.raw_data["SourcePublishedAt"].as_string()).where(
+                tuple_(*keys).in_(identities[offset : offset + _WRITE_BATCH_SIZE])
+            ))
+            for *identity, existing_stamp in result:
+                identity = tuple(identity)
+                cached, incoming = candidates[identity]
+                existing = _published_at({"SourcePublishedAt": existing_stamp})
+                if cached or (existing is not None and incoming < existing):
+                    superseded.add(identity)
+        if superseded and authoritative_window:
+            # Absence from an older snapshot cannot withdraw later values.
+            raise ValueError("Existing observations supersede this source window")
+        return [row for row in observations if _revision_identity(row) not in superseded]
+
     async def _prepare_authoritative_window(
         self, db, observations, *, country_code, source_id, geography_key, window_start,
     ):
@@ -1136,7 +1208,8 @@ class SeriesObservationStore:
         )
         before = {_revision_identity(row): dict(row) for row in result.mappings().all()}
         changed = [row for key, row in incoming.items()
-                   if key not in before or _revision_state(before[key]) != _revision_state(row)]
+                   if key not in before or _revision_state(before[key]) != _revision_state(row)
+                   or _published_at(row.get("raw_data") or {}) != _published_at(before[key].get("raw_data") or {})]
         withdrawn = [row for key, row in before.items()
                      if key[0] >= window_start and key not in incoming]
         return changed, withdrawn, before
@@ -1594,7 +1667,8 @@ class SeriesObservationStore:
                     "quality_status",
                     "dimensions",
                 )
-                if any(previous.get(field) != observation.get(field) for field in comparable):
+                if (any(previous.get(field) != observation.get(field) for field in comparable)
+                        or _nndss_reported_fields(previous) != _nndss_reported_fields(observation)):
                     raise ValueError(
                         "Conflicting unmapped source rows share a holding-series "
                         f"observation identity: {identity}"

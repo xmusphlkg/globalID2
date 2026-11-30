@@ -198,24 +198,17 @@ class NZMonthlyUpdater:
             live_error = exc
             logs.append(f"[crawler] live fetch failed: {type(exc).__name__}: {exc}")
 
-        # Select best available data
-        candidates: List[Tuple[str, List[Dict[str, str]], int]] = []
         if live_rows:
-            candidates.append(("live fetch", live_rows, 2))
-        if prior_rows:
-            candidates.append(("previous CSV snapshot", prior_rows, 0))
+            from src.services.ingestion.countries.monthly_refresh import merge_monthly_refresh
 
-        if not candidates:
-            if live_error is not None:
-                raise live_error
+            rows, _ = merge_monthly_refresh(live_rows, prior_rows, requested_months=requested_months, country_code="NZ")
+        elif prior_rows:
+            rows = [{**row, "SourceFreshness": "cache_fallback"} for row in prior_rows]
+            logs.append(f"[recovery] using previous CSV snapshot with {len(rows)} rows")
+        elif live_error is not None:
+            raise live_error
+        else:
             raise RuntimeError("NZ crawler produced no usable rows")
-
-        selected_label, rows, _ = max(candidates, key=lambda item: (len(item[1]), item[2]))
-
-        if selected_label != "live fetch":
-            logs.append(
-                f"[recovery] using {selected_label} with {len(rows)} rows"
-            )
 
         latest = self._latest_row_date(rows)
 
@@ -401,10 +394,12 @@ class NZMonthlyUpdater:
                 "incidence_rate": incidence,
                 "metadata": json.dumps(metadata_obj),
                 "raw_data": json.dumps(row),
+                "allow_overwrite": row.get("SourceFreshness") != "cache_fallback",
             })
 
+        imported = 0
         if upsert_rows:
-            await db.execute(
+            result = await db.execute(
                 text(
                     """
                     INSERT INTO disease_records (
@@ -423,12 +418,13 @@ class NZMonthlyUpdater:
                         incidence_rate = EXCLUDED.incidence_rate,
                         metadata = EXCLUDED.metadata,
                         raw_data = EXCLUDED.raw_data
+                    WHERE :allow_overwrite
                     """
                 ),
                 upsert_rows,
             )
 
-        imported = len(upsert_rows)
+            imported = result.rowcount if result.rowcount >= 0 else len(upsert_rows)
         logger.info(
             "NZ monthly import complete: upserted {} rows, skipped_unmapped {}",
             imported,

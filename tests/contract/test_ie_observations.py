@@ -249,3 +249,19 @@ async def test_hpsc_all_source_contracts_keep_observations_and_permission_gate(
         assert actual.periods_fetched == ((2020, 20),)
         assert actual.missing_periods
         assert {row["Date"] for row in actual.rows} == {"2020-05-11"}
+
+
+def test_scheduled_annual_rotation_covers_all_old_years_one_at_a_time():
+    from src.services.ingestion.countries.ie import _annual_years
+    from src.data.processors.ie_annual import DEFAULT_REVISION_YEARS
+    from src.data.crawlers.ie_annual import DEFAULT_ANNUAL_END_YEAR, DEFAULT_ANNUAL_START_YEAR
+    all_years = set(range(DEFAULT_ANNUAL_START_YEAR, DEFAULT_ANNUAL_END_YEAR + 1))
+    old = all_years - DEFAULT_REVISION_YEARS
+    checked = set()
+    for cycle in range(len(old)):
+        selection = _annual_years(start_year=DEFAULT_ANNUAL_START_YEAR, force=False,
+                                  fill_missing=True, existing_years=all_years, revision_cycle=cycle)
+        assert DEFAULT_REVISION_YEARS.issubset(selection)
+        assert len(selection - DEFAULT_REVISION_YEARS) == 1
+        checked.update(selection)
+    assert checked == all_years

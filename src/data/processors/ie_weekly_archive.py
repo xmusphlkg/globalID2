@@ -126,6 +126,7 @@ class IEWeeklyArchiveUpdater:
         existing_weeks: Optional[Set[Tuple[int, int]]] = None,
         start_year: Optional[int] = None,
         save_raw: bool = False,
+        selected_periods=None,
         raw_dir: Optional[Path] = None,
     ) -> IEWeeklyArchiveFetchResult:
         del run_external
@@ -146,7 +147,10 @@ class IEWeeklyArchiveUpdater:
                 and (report.year, report.week) <= DEFAULT_ARCHIVE_END
             )
             catalogue_periods = {(report.year, report.week) for report in catalogue}
-            if force:
+            if selected_periods is not None:
+                selected = {tuple(p) for p in selected_periods}
+                mode = "captured archive weeks"
+            elif force:
                 selected = catalogue_periods
                 mode = "full catalogued weekly archive rebuild"
             elif fill_missing:

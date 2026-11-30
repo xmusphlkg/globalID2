@@ -9,7 +9,7 @@ from pathlib import Path
 from src.data.crawlers.za import DEFAULT_SCOPE,INDEX_URL,MEDIA_URLS,SouthAfricaNICDNMCCrawler,discover_reports,discover_media,parse_report
 from src.services.ingestion.artifacts import read_artifact
 
-async def collect(writer,*,source=DEFAULT_SCOPE,start_year=None,cache_ttl_hours=24,force_refresh=False,**options):
+async def collect(writer,*,source=DEFAULT_SCOPE,start_year=None,end_year=None,cache_ttl_hours=24,force_refresh=False,**options):
  from src.data.processors.za import SouthAfricaNICDNMCUpdater
  SouthAfricaNICDNMCUpdater.normalize_source(source)
  crawler=SouthAfricaNICDNMCCrawler();failures=[];catalogues=[]
@@ -31,7 +31,7 @@ async def collect(writer,*,source=DEFAULT_SCOPE,start_year=None,cache_ttl_hours=
   discovered_count=len(reports)
   def included(report):
    years=[int(v) for v in re.findall(r'(?<!\d)(20\d{2})(?!\d)',report.get('title',''))]
-   return start_year is None or not years or max(years)>=int(start_year)
+   return not years or (max(years)>=int(start_year or 0) and min(years)<=int(end_year or 9999))
   reports=[r for r in reports if included(r)]
   from src.data.crawlers.za_cache import NICDReportCache
   cache=NICDReportCache()

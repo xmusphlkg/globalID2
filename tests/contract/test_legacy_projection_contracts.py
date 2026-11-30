@@ -278,14 +278,9 @@ async def test_updater_commit_strategy_persists_rows_separately_from_series(tmp_
 
 
 @pytest.mark.parametrize("force", [False, True])
-async def test_us_source_specific_incremental_boundary_and_duplicate_upsert(force, monkeypatch):
+async def test_us_historical_revisions_and_duplicate_upsert(force, monkeypatch):
     updater = USWeeklyUpdater()
     fixture_mapping(monkeypatch, updater, {"*": CONTRACT["edge_mapping"]})
-    # Eight weeks before March 1 is January 4. NHSS annual revisions bypass
-    # this weekly cutoff, even when the global latest date is much newer.
-    monkeypatch.setattr(updater, "_get_source_latest_dates", AsyncMock(return_value={
-        "US CDC NNDSS": date(2025, 3, 1), "US CDC NHSS": date(2024, 12, 31),
-    }))
     scenario = CONTRACT["us_policy"]
     async with records_database(CONTRACT["countries"]) as sessions:
         for _ in range(2):
@@ -293,7 +288,7 @@ async def test_us_source_specific_incremental_boundary_and_duplicate_upsert(forc
                 sessions, updater, scenario["rows"], latest=date(2026, 12, 31), force=force,
             )
             assert result.skipped_unmapped == 1
-        expected = scenario["force_expected" if force else "incremental_expected"]
+        expected = scenario["expected"]
         assert_records_match(await stored_records(sessions), expected)
         if not force:
             revised = deepcopy(scenario["rows"])
@@ -303,7 +298,7 @@ async def test_us_source_specific_incremental_boundary_and_duplicate_upsert(forc
 
 
 @pytest.mark.parametrize("force,latest,expected_name", [
-    (False, date(2025, 3, 23), "jp_incremental_expected"),
+    (False, date(2025, 3, 23), "jp_edges_expected"),
     (True, date(2025, 3, 30), "jp_edges_expected"),
 ])
 async def test_jp_incremental_filter_keeps_zero_excludes_missing_and_unmapped(
@@ -337,6 +332,65 @@ async def test_jp_equal_source_date_does_not_reimport(tmp_path, monkeypatch):
     async with records_database(CONTRACT["countries"]) as sessions:
         await import_records(sessions, updater, rows, latest=date(2025, 3, 23), source_latest=date(2025, 3, 23))
         assert_records_match(await stored_records(sessions), [])
+
+
+async def test_jp_refetched_week_replaces_positive_with_zero_and_cache_cannot_undo_it(tmp_path, monkeypatch):
+    updater = JPWeeklyUpdater(output_csv=tmp_path / "jp.csv")
+    fixture_mapping(monkeypatch, updater, CONTRACT["mappings"]["JP"])
+    row = {"MMWRYear": "2025", "MMWRWeek": "12", "ReportingArea": "総数",
+           "RawDiseaseLabel": "AIDS", "Cases": "10", "SourceFreshness": "live"}
+    async with records_database(CONTRACT["countries"]) as sessions:
+        for cases, freshness in [("10", "live"), ("0", "live"), ("10", "cache_fallback")]:
+            await import_records(sessions, updater, [{**row, "Cases": cases, "SourceFreshness": freshness}],
+                                 latest=date(2025, 3, 30), source_latest=date(2025, 3, 23))
+        stored = await stored_records(sessions)
+        assert len(stored) == 1 and stored[0]["cases"] == 0
+
+
+async def test_jp_correction_preserves_the_historical_week_key(tmp_path, monkeypatch):
+    updater = JPWeeklyUpdater(output_csv=tmp_path / "jp.csv")
+    fixture_mapping(monkeypatch, updater, CONTRACT["mappings"]["JP"])
+    row = {"MMWRYear": "2025", "MMWRWeek": "12", "ReportingArea": "総数",
+           "RawDiseaseLabel": "AIDS", "Cases": "10", "SourceFreshness": "live"}
+    async with records_database(CONTRACT["countries"]) as sessions:
+        await import_records(sessions, updater, [row])
+        async with sessions.begin() as db:
+            await db.execute(text("""
+                UPDATE disease_records SET time = '2025-03-21 16:00:00+00:00',
+                    data_source = 'Japan NIID Weekly Sentinel', raw_data = :raw
+            """), {"raw": json.dumps({"Current MMWR Year": 2025, "MMWR WEEK": 12, "Reporting Area": "総数"})})
+        await import_records(sessions, updater, [{**row, "Cases": "8"}], latest=date(2025, 3, 30))
+        stored = await stored_records(sessions)
+        assert len(stored) == 1 and stored[0]["cases"] == 8
+
+
+@pytest.mark.parametrize("code", ["HK", "NZ", "TW"])
+async def test_monthly_stale_cache_cannot_replace_newer_persisted_value(code, tmp_path, monkeypatch):
+    updater = monthly_updater(code, tmp_path)
+    fixture_mapping(monkeypatch, updater, CONTRACT["mappings"][code])
+    live = source_rows(code)
+    async with records_database(CONTRACT["countries"]) as sessions:
+        await import_records(sessions, updater, live)
+        accepted = await stored_records(sessions)
+        assert accepted
+        fallback = [{**row, "Cases": "9999", "SourceFreshness": "cache_fallback"} for row in live]
+        await import_records(sessions, updater, fallback)
+        assert_records_match(await stored_records(sessions), accepted)
+
+
+async def test_au_partial_live_then_cache_only_replay_preserves_revision(tmp_path, monkeypatch):
+    updater = AUMonthlyUpdater(output_csv=tmp_path / "au.csv")
+    fixture_mapping(monkeypatch, updater, CONTRACT["mappings"]["AU"])
+    disease = "Hepatitis (NEC)"
+    row = updater._normalized_output_row(year=2026, month=3, disease=disease, cases=39, source_file="source.csv")
+    prior = [row, {**row, "RawDiseaseLabel": "Other source disease"}]
+    async with records_database(CONTRACT["countries"]) as sessions:
+        await import_records(sessions, updater, [row])
+        for fresh in ([{**row, "Cases": "0"}], []):
+            _, chosen = updater._select_candidate_rows(fresh, prior, [])
+            await import_records(sessions, updater, chosen)
+            facts = await stored_records(sessions)
+            assert len(facts) == 1 and facts[0]["cases"] == 0
 
 
 async def prepare_china(monkeypatch, tmp_path):

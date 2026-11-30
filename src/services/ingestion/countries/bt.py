@@ -12,6 +12,7 @@ from src.data.crawlers.bt import (
     DEFAULT_SCOPE, HISTORY_START_YEAR, LANDING_URL, PUBLICATIONS_URL, BhutanRCDCContractError,
     BhutanRCDCCrawler, discover_publications, discover_pdfs, discover_events, parse_report_pdf,
 )
+from src.core.source_revision import revision_batch
 from src.services.ingestion.artifacts import read_artifact
 
 
@@ -32,7 +33,7 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR
         await writer.write(response.content, source_url=listing_url, kind="html_report",
                            metadata={"endpoint": "listing", "retrieved_at": retrieved})
         publications = discover_publications(response.content, start_year=start_year, end_year=end_year)
-        selected = publications[:int(max_reports)]
+        selected = revision_batch(publications, max_reports, options.get("revision_cycle"))
         reports, failures, captured_publications = [], [], []
         for publication in selected:
             try:
@@ -62,7 +63,7 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR
         plan = {"country_code": "BT", "source": DEFAULT_SCOPE, "retrieved_at": retrieved,
                 "listing_url": listing_url, "listing_sha256": hashlib.sha256(response.content).hexdigest(),
                 "start_year": int(start_year), "end_year": end_year, "max_reports": int(max_reports),
-                "discovered_publications": publications, "selected_publications": selected,
+                "revision_cycle": options.get("revision_cycle"), "discovered_publications": publications, "selected_publications": selected,
                 "latest_event_reports": discover_events(response.content, start_year=start_year, end_year=end_year),
                 "captured_publications": captured_publications, "reports": reports, "failures": failures,
                 "deferred_publications": len(publications) - len(selected)}
@@ -87,7 +88,7 @@ def organize(artifacts, *, updater, source=DEFAULT_SCOPE, **options):
             or hashlib.sha256(listing_bytes).hexdigest() != plan["listing_sha256"]
             or discover_publications(listing_bytes, start_year=plan["start_year"], end_year=plan["end_year"]) != plan["discovered_publications"]
             or discover_events(listing_bytes, start_year=plan["start_year"], end_year=plan["end_year"]) != plan["latest_event_reports"]
-            or plan["selected_publications"] != plan["discovered_publications"][:plan["max_reports"]]):
+            or plan["selected_publications"] != revision_batch(plan["discovered_publications"], plan["max_reports"], plan.get("revision_cycle"))):
         raise BhutanRCDCContractError("RCDC plan differs from captured official listing")
     pages = {a.source_url: a for a in artifacts if a.metadata_.get("endpoint") == "publication"}
     pdfs = {a.source_url: a for a in artifacts if a.metadata_.get("endpoint") == "pdf"}

@@ -114,6 +114,7 @@ class IEAnnualUpdater:
         existing_years: Optional[Set[int]] = None,
         start_year: Optional[int] = None,
         save_raw: bool = False,
+        selected_periods=None,
         raw_dir: Optional[Path] = None,
     ) -> IEAnnualUpdateFetchResult:
         del run_external
@@ -129,7 +130,10 @@ class IEAnnualUpdater:
             min(int(start_year or DEFAULT_ANNUAL_START_YEAR), DEFAULT_ANNUAL_END_YEAR),
         )
         catalogue = set(range(selected_start, DEFAULT_ANNUAL_END_YEAR + 1))
-        if force:
+        if selected_periods is not None:
+            selected = set(selected_periods)
+            mode = "captured annual periods"
+        elif force:
             selected = catalogue
             mode = f"full reviewed annual history {selected_start}–2020"
         elif fill_missing:

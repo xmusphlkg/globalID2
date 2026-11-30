@@ -445,6 +445,7 @@ class GermanySurvStatCrawler(BaseCrawler):
                     key = (_text(cached.get("Date")), _text(cached.get("SourceDiseaseCode")), _text(cached.get("GeographyKey")) or NATIONAL_GEOGRAPHY_KEY)
                     if all(key):
                         merged[key] = {name: _text(value) for name, value in cached.items()}
+                        merged[key]["SourceFreshness"] = "cache_fallback"
         for row in rows:
             merged[(row["Date"], row["SourceDiseaseCode"], row["GeographyKey"])] = row
         rows = sorted(merged.values(), key=lambda row: (row["Date"], row["SourceDiseaseCode"], row["GeographyKey"]))

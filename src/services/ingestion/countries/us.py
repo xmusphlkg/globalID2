@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
 import csv
 import io
 import json
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from src.data.crawlers.us import (
@@ -15,6 +16,7 @@ from src.data.crawlers.us import (
     SOCRATA_PAGE_SIZE, USNNDSSCrawler, USNHSSHIVCrawler, nndss_archive_tables,
 )
 from src.services.ingestion.artifacts import read_artifact
+from src.services.ingestion import us_revision
 
 
 async def archive_coverage(db, *, country_code):
@@ -61,10 +63,10 @@ def mmwr_lower_bound(day: date) -> tuple[int, int]:
     return year, (delta + 6) // 7 + 1
 
 
-async def plan_collection(db, *, country_code, source, force=False, fill_missing=False):
+async def plan_collection(db, *, country_code, source, force=False, fill_missing=False, refresh_revisions=False):
     """Plan transport from persisted NNDSS facts, independently of annual NHSS.
 
-    Normal refreshes revisit only the established eight-week revision window.
+    Scheduled updates also discover older changes from CDC revision metadata.
     Missing old years are repaired only on explicit fill_missing, or bootstrap
     when this geography has no NNDSS data at all. Completed store receipts
     prove archive coverage; holding/unmapped facts advance the recent window.
@@ -99,19 +101,20 @@ async def plan_collection(db, *, country_code, source, force=False, fill_missing
             options["measles_only_years"] = tuple(sorted(tables_only))
         archives.update(set(NNDSS_ARCHIVE_YEARS) - completed)
         archives.update(missing_measles)
+    if refresh_revisions:
+        options["revision_state"] = await us_revision.last_revision_check(db, country_code)
     return {**options, "archive_years": tuple(sorted(archives))}
 
 
-def csv_page_url(*, offset, nndss_start=None):
+def csv_page_url(*, offset, nndss_start=None, historical_weeks=()):
     parts = urlsplit(DEFAULT_CSV_API_URL)
     params = dict(parse_qsl(parts.query))
     if nndss_start is not None:
         year, week = nndss_start
-        params["$where"] = (
-            f"({params['$where']}) AND "
-            f"(year::number > {int(year)} OR "
-            f"(year::number = {int(year)} AND week::number >= {int(week)}))"
-        )
+        periods = [f"year::number > {int(year)}",
+                   f"(year::number = {int(year)} AND week::number >= {int(week)})",
+                   *us_revision.period_filter(historical_weeks)]
+        params["$where"] = f"({params['$where']}) AND ({' OR '.join(periods)})"
     params.update({"$limit": SOCRATA_PAGE_SIZE, "$offset": offset})
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(params), parts.fragment))
 
@@ -134,24 +137,49 @@ def normalize_source(source):
     return source
 
 
-async def collect(writer, *, source="all", subdivision=False, nndss_start=None, archive_years=None, measles_only_years=(), task_uuid=None, force=False):
+async def collect(writer, *, source="all", subdivision=False, nndss_start=None, archive_years=None, measles_only_years=(), task_uuid=None, force=False, revision_state=None):
     source = normalize_source(source)
     if source in {"all", "nndss_api"}:
         crawler = USNNDSSCrawler()
         try:
+            historical_weeks = []
+            expected = {}
+            counted = Counter()
+            years = list(NNDSS_ARCHIVE_YEARS if archive_years is None else archive_years)
+            archive_check = None
+            if revision_state is not None:
+                await _check_cancelled(task_uuid)
+                revision_url = us_revision.index_url()
+                index = await asyncio.to_thread(crawler.get, revision_url, timeout=60)
+                historical_weeks, expected, known, nndss_start = us_revision.select_periods(
+                    index.json(), revision_state, nndss_start,
+                )
+                today = datetime.now(timezone.utc).date()
+                checked_archives = dict(revision_state.get("archives", {}))
+                archive_check = us_revision.next_archive(revision_state, today)
+                if archive_check is not None and archive_check not in years:
+                    years.append(archive_check)
             offset = 0
             while True:
                 await _check_cancelled(task_uuid)
-                url = csv_page_url(offset=offset, nndss_start=nndss_start)
+                url = csv_page_url(offset=offset, nndss_start=nndss_start, historical_weeks=historical_weeks)
                 response = await asyncio.to_thread(crawler.get, url)
                 await writer.write(response.content, source_url=url, kind="csv_page")
                 await _check_cancelled(task_uuid)
                 # Count records for transport pagination only; business parsing is offline.
-                count = sum(1 for _ in csv.reader(io.StringIO(response.text))) - 1
+                if revision_state is None:
+                    count = sum(1 for _ in csv.reader(io.StringIO(response.text))) - 1
+                else:
+                    count = 0
+                    for row in csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"))):
+                        counted[int(row["year"]), int(row["week"])] += 1
+                        count += 1
                 if count < SOCRATA_PAGE_SIZE:
                     break
                 offset += SOCRATA_PAGE_SIZE
-            for year in NNDSS_ARCHIVE_YEARS if archive_years is None else archive_years:
+            if revision_state is not None and counted != expected:
+                raise RuntimeError("CDC weekly index and CSV page counts differ; retry the collection")
+            for year in years:
                 await _check_cancelled(task_uuid)
                 response = await asyncio.to_thread(crawler.get, SOCRATA_CATALOG_URL, params={"q": f"NNDSS - {year}", "domains": "data.cdc.gov", "limit": 1000})
                 await writer.write(response.content, source_url=response.url, kind="archive_json", metadata={"catalog_year": year})
@@ -161,18 +189,34 @@ async def collect(writer, *, source="all", subdivision=False, nndss_start=None, 
                     resources = [r for r in resources if r.get("id") == RESIDENT_MEASLES_ARCHIVES[year]]
                     if not resources:
                         raise RuntimeError(f"[US-NNDSS] Missing measles archive table for {year}")
+                if year == archive_check:
+                    current_revisions = {r["id"]: us_revision.resource_revision(r) for r in resources if r.get("id")}
+                    previous = checked_archives.get(str(year), {})
+                    prior = previous.get("resources", {})
+                    full_due = previous.get("full_check", "") <= (today - timedelta(days=90)).isoformat()
+                    if not full_due and archive_years is not None and year not in archive_years:
+                        resources = [r for r in resources if r.get("id") and
+                                     (not current_revisions[r["id"]] or current_revisions[r["id"]] != prior.get(r["id"]))]
+                    if year not in measles_only_years:
+                        checked_archives[str(year)] = {
+                            "checked": today.isoformat(), "resources": current_revisions,
+                            "full_check": today.isoformat() if full_due else previous["full_check"],
+                        }
                 for resource in resources:
                     if not resource.get("id") or not any(re.search(r",?\s*Current week\s*$", str(label).strip(), re.I) for label in resource.get("columns_name", [])):
                         continue
                     offset = 0
+                    verify_contents = year == archive_check and full_due and bool(previous.get("full_check"))
                     while True:
                         await _check_cancelled(task_uuid)
                         from src.services.ingestion.us_archive_cache import fetch_archive_page
                         payload, source_url, cached = await asyncio.to_thread(
                             fetch_archive_page, crawler, resource, offset=offset,
-                            page_size=SOCRATA_PAGE_SIZE, force=force,
+                            page_size=SOCRATA_PAGE_SIZE, force=force or verify_contents,
                         )
                         metadata = {"year": year, "resource": resource, "cache_hit": cached}
+                        if year == archive_check and offset == 0 and not json.loads(payload):
+                            raise ValueError(f"Empty CDC archive table {year}/{resource['id']}")
                         if resource["id"] == RESIDENT_MEASLES_ARCHIVES.get(year):
                             metadata["measles_cells_preserved"] = True
                             metadata["measles_only"] = year in measles_only_years
@@ -181,6 +225,9 @@ async def collect(writer, *, source="all", subdivision=False, nndss_start=None, 
                         if len(json.loads(payload)) < SOCRATA_PAGE_SIZE:
                             break
                         offset += SOCRATA_PAGE_SIZE
+            if revision_state is not None:
+                await writer.write(index.content, source_url=revision_url, kind="nndss_revision_index",
+                                   metadata={"weeks": known, "archives": checked_archives})
         finally:
             crawler.session.close()
     if source in {"all", "nhss_hiv"} and not subdivision:
@@ -200,7 +247,7 @@ async def collect(writer, *, source="all", subdivision=False, nndss_start=None, 
     return writer.artifacts
 
 
-def organize(artifacts, *, updater, source, subdivision=False, nndss_start=None, archive_years=None, measles_only_years=(), task_uuid=None, force=False):
+def organize(artifacts, *, updater, source, subdivision=False, nndss_start=None, archive_years=None, measles_only_years=(), task_uuid=None, force=False, revision_state=None):
     source = normalize_source(source)
     nndss_rows, archive_refs = [], {}
     nhss = None
@@ -209,7 +256,10 @@ def organize(artifacts, *, updater, source, subdivision=False, nndss_start=None,
     for artifact in artifacts:
         payload = read_artifact(artifact)
         if artifact.kind == "csv_page":
-            nndss_rows.extend(csv.DictReader(io.StringIO(payload.decode("utf-8-sig"))))
+            rows = csv.DictReader(io.StringIO(payload.decode("utf-8-sig")))
+            url = urlsplit(artifact.source_url or "")
+            live = url.scheme == "https" and url.netloc == "data.cdc.gov" and url.path == "/resource/x9gk-5huc.csv"
+            nndss_rows.extend({**row, "_live_nndss": live} for row in rows)
         elif artifact.kind == "nhss_xlsx":
             nhss = (USNHSSHIVCrawler.parse_current_workbook(payload, source_url=artifact.source_url), artifact.source_url)
         elif artifact.kind == "archive_json" and "resource" in artifact.metadata_:

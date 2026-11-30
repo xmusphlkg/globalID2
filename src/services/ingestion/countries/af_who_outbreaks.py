@@ -15,6 +15,7 @@ from src.data.crawlers.af_who_outbreaks import (
 )
 from src.data.crawlers.za_cache import NICDReportCache
 from src.data.processors.af_who_outbreaks import AfghanistanWHOOutbreaksUpdater
+from src.core.source_revision import revision_batch
 from src.services.ingestion.artifacts import read_artifact
 
 
@@ -32,7 +33,12 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR
         response = await asyncio.to_thread(crawler.get, INDEX_URL)
         await writer.write(response.content, source_url=INDEX_URL, kind="html_report",
                            metadata={"endpoint": "directory", "retrieved_at": datetime.now(timezone.utc).isoformat()})
-        reports, link_conflicts = discover_reports(response.content, start_year=start_year, end_year=upper, max_reports=max_reports, weeks=weeks, return_conflicts=True)
+        cycle = options.get("revision_cycle")
+        reports, link_conflicts = discover_reports(response.content, start_year=start_year, end_year=upper, max_reports=None if cycle is not None else max_reports, weeks=weeks, return_conflicts=True)
+        if cycle is not None:
+            if max_reports is not None and not 1 <= int(max_reports) <= 260:
+                raise AfghanistanNDSRContractError("max_reports must be between 1 and 260")
+            reports = revision_batch(reports, max_reports, cycle)
         if not reports:
             raise AfghanistanNDSRContractError("No linked WHO Afghanistan outbreak PDF in requested years")
         parallel = asyncio.Semaphore(int(download_concurrency))
@@ -54,7 +60,7 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR
                 finally:
                     client.session.close()
         await asyncio.gather(*(capture_report(report) for report in reports))
-        plan = {"reports": reports, "link_conflicts": link_conflicts, "failures": failures, "max_reports": max_reports, "weeks": weeks,
+        plan = {"reports": reports, "link_conflicts": link_conflicts, "failures": failures, "max_reports": max_reports, "revision_cycle": cycle, "weeks": weeks,
                 "start_year": int(start_year), "end_year": upper,
                 "captured_at": datetime.now(timezone.utc).isoformat()}
         await writer.write(json.dumps(plan, sort_keys=True).encode(), source_url=INDEX_URL,
@@ -109,7 +115,8 @@ def organize(artifacts, *, updater, source=DEFAULT_SCOPE, **options):
         raise AfghanistanNDSRContractError("Exactly one official WHO directory and collection plan required")
     plan = json.loads(read_artifact(plans[0]))
     linked, link_conflicts = discover_reports(read_artifact(directories[0]), start_year=plan["start_year"],
-                              end_year=plan["end_year"], max_reports=plan["max_reports"], weeks=plan.get("weeks"), return_conflicts=True)
+                              end_year=plan["end_year"], max_reports=None, weeks=plan.get("weeks"), return_conflicts=True)
+    linked = revision_batch(linked, plan["max_reports"], plan.get("revision_cycle"))
     if linked != plan["reports"]:
         raise AfghanistanNDSRContractError("WHO outbreak plan differs from captured official links")
     expected = {r["pdf_url"]: r for r in linked}

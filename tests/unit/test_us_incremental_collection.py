@@ -270,7 +270,7 @@ async def test_dispatch_passes_database_plan_and_cancel_uuid_to_shared_runner(mo
     result = await crawl_service.CrawlService()._execute_us_weekly(task=task, updater=updater, source="all", force=False, fill_missing=False, process=True, save_raw=True)
     assert result == "done"
     assert planner.await_args.args == (db,)
-    assert planner.await_args.kwargs == {"country_code":"US", "source":"all", "force":False, "fill_missing":False}
+    assert planner.await_args.kwargs == {"country_code":"US", "source":"all", "force":False, "fill_missing":False, "refresh_revisions":False}
     assert execute.await_args.kwargs["connector_options"] == {
         "nndss_start": (2025, 46), "archive_years": (), "subdivision": False, "task_uuid": task.task_uuid, "force": False,
     }
@@ -298,6 +298,7 @@ async def test_scheduled_tasks_bound_old_fill_missing_inputs_but_preserve_explic
         force=force, fill_missing=True, process=True, save_raw=True,
     )
     assert planner.await_args.kwargs["fill_missing"] is expected_fill
+    assert planner.await_args.kwargs["refresh_revisions"] is (bool(flags.get("scheduled_trigger")) and not flags.get("manual_trigger", False))
 
 
 async def test_cancel_after_archive_catalog_stops_before_any_table_request(monkeypatch):
@@ -344,3 +345,117 @@ async def test_nhss_only_collection_does_not_construct_nndss_crawler(monkeypatch
     writer = Writer()
     await us.collect(writer, source="nhss_hiv")
     assert [item[1]["kind"] for item in writer.artifacts] == ["nhss_xlsx"]
+
+
+def test_index_prioritizes_old_revisions_and_finishes_initial_sweep_in_batches():
+    from src.services.ingestion import us_revision
+    index = [{"year": 2024, "week": week, "revised_at": "latest", "row_count": 9}
+             for week in range(1, 11)]
+    historical, counts, known, fetch_from = us_revision.select_periods(
+        index, {"weeks": {"2024-W01": ["old", 9]}}, (2024, 10),
+    )
+    assert historical == [(2024, 1), (2024, 9), (2024, 8), (2024, 7)]
+    assert set(counts) == {*historical, (2024, 10)}
+    current = {"weeks": known}
+    for _ in range(2):
+        historical, counts, known, fetch_from = us_revision.select_periods(index, current, (2024, 10))
+        current = {"weeks": known}
+    assert len(known) == 10
+    assert us_revision.select_periods(index, current, (2024, 10))[0] == []
+    _, unchanged_counts, _, fetch_from = us_revision.select_periods(index, current, (2024, 2))
+    assert fetch_from == (2024, 10) and unchanged_counts == {(2024, 10): 9}
+    index[1]["row_count"] = 8
+    assert us_revision.select_periods(index, current, (2024, 10))[0] == [(2024, 2)]
+
+
+async def test_revision_receipt_requires_store_completion_in_the_same_attempt(database):
+    from src.services.ingestion import us_revision
+    for status, process, attempt, scope in [
+        ("completed", True, 1, "us"), ("failed", True, 1, "us"),
+        ("completed", False, 1, "us"), ("completed", True, 2, "us"),
+        ("completed", True, 1, "us-ca"),
+    ]:
+        artifact, stage = archive_receipt(2019, scope=scope, status=status, process=process, stage_attempt=attempt)
+        artifact.kind = "nndss_revision_index"
+        artifact.metadata_ = {"source_check": [status, process, attempt, scope]}
+        database.add_all([artifact, stage])
+    await database.commit()
+    assert await us_revision.last_revision_check(database, "US") == {"source_check": ["completed", True, 1, "us"]}
+    assert await us_revision.last_revision_check(database, "US-CA") == {"source_check": ["completed", True, 1, "us-ca"]}
+
+
+@pytest.mark.parametrize("missing", [True, False])
+async def test_scheduled_capture_checks_old_week_counts_before_receipting(monkeypatch, missing):
+    from src.services.ingestion import us_revision
+    today = datetime.now(timezone.utc).date()
+    state = {"weeks": {"2024-W02": ["previous", 1]}, "archives": {"2014": {"checked": today.isoformat()}}}
+    changed_index = [
+        {"year": "2024", "week": "2", "revised_at": "changed", "row_count": "1"},
+        {"year": "2026", "week": "10", "revised_at": "current", "row_count": "1"},
+    ]
+    def fetch(url, **kwargs):
+        if url == us_revision.index_url():
+            return response(changed_index, url)
+        where = parse_qs(urlsplit(url).query)["$where"][0]
+        assert "year::number = 2024 AND week::number in (2)" in where
+        content = "year,week\n2026,10\n" + ("" if missing else "2024,2\n")
+        return response(content, url)
+    monkeypatch.setattr(us, "USNNDSSCrawler", lambda: Crawler(fetch))
+    writer = Writer()
+    args = {"source": "nndss", "nndss_start": (2026, 2), "archive_years": (), "revision_state": state}
+    if missing:
+        with pytest.raises(RuntimeError, match="index and CSV page counts"):
+            await us.collect(writer, **args)
+        assert all(a[1]["kind"] != "nndss_revision_index" for a in writer.artifacts)
+    else:
+        await us.collect(writer, **args)
+        assert writer.artifacts[-1][1]["metadata"]["weeks"]["2024-W02"] == ["changed", 1]
+        assert state["weeks"]["2024-W02"] == ["previous", 1]
+
+
+@pytest.mark.parametrize("revision,days_since_full,should_read", [
+    ("v1", 12, False), ("v2", 12, True), ("v1", 100, True),
+])
+async def test_archive_catalog_revision_or_periodic_verification_reloads_old_file(
+    monkeypatch, revision, days_since_full, should_read,
+):
+    from datetime import timedelta
+    from src.services.ingestion import us_archive_cache, us_revision
+    today = datetime.now(timezone.utc).date()
+    year = min(NNDSS_ARCHIVE_YEARS)
+    table = {"id": "archive_id", "description": f"NNDSS - Table I - {year}. Disease",
+             "columns_name": ["Disease, Current week"], "columns_field_name": ["disease"],
+             "updatedAt": "v1"}
+    state = {"archives": {str(y): {
+        "checked": (today - timedelta(days=3 if y == year else 1)).isoformat(),
+        "full_check": (today - timedelta(days=days_since_full)).isoformat(),
+        "resources": {"archive_id": us_revision.resource_revision(table)},
+    } for y in NNDSS_ARCHIVE_YEARS}}
+    def fetch(url, **kwargs):
+        if url == us_revision.index_url():
+            return response([{"year": 2025, "week": 1, "revised_at": "v", "row_count": 1}], url)
+        if url == us.SOCRATA_CATALOG_URL:
+            assert str(year) in kwargs["params"]["q"]
+            return response({"results": [{"resource": {**table, "updatedAt": revision}}]}, url)
+        return response("year,week\n2025,1\n", url)
+    from unittest.mock import Mock
+    read_page = Mock(return_value=(b'[{"mmwr_week":"1"}]', "https://data.cdc.gov/fixture", False))
+    monkeypatch.setattr(us_archive_cache, "fetch_archive_page", read_page)
+    monkeypatch.setattr(us, "USNNDSSCrawler", lambda: Crawler(fetch))
+    writer = Writer()
+    await us.collect(writer, source="nndss", nndss_start=(2025, 1), archive_years=(), revision_state=state)
+    assert read_page.called == should_read
+    if should_read:
+        assert read_page.call_args.kwargs["force"] is (days_since_full >= 90)
+    updated = writer.artifacts[-1][1]["metadata"]["archives"][str(year)]
+    assert updated["checked"] == today.isoformat()
+    assert updated["resources"] == {"archive_id": us_revision.resource_revision({**table, "updatedAt": revision})}
+
+
+def test_busy_revisions_still_allow_initial_coverage_to_advance():
+    from src.services.ingestion import us_revision
+    index = [{"year": 2024, "week": week, "revised_at": "2025-01-01", "row_count": 2}
+             for week in range(1, 8)]
+    known = {"2024-W%02d" % week: ["2024-01-%02d" % week, 2] for week in range(1, 7)}
+    selected, _, _, _ = us_revision.select_periods(index, {"weeks": known}, (2026, 1))
+    assert selected == [(2024, 1), (2024, 2), (2024, 3), (2024, 7)]

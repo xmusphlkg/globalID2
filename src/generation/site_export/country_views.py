@@ -253,6 +253,7 @@ def build_country_site_data(country_data: dict) -> dict:
             "point_granularities": entry.get("point_granularities") or [],
             "point_series_codes": entry.get("point_series_codes") or [],
             "point_data_layers": entry.get("point_data_layers") or [],
+            **({"official_annual_cases": entry["official_annual_cases"]} if entry.get("official_annual_cases") else {}),
             "recorded_at_as_of": entry.get("recorded_at_as_of"),
             "recorded_history_complete": entry.get("recorded_history_complete"),
         }

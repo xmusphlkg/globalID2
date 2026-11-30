@@ -600,11 +600,15 @@ class BRMonthlyUpdater:
                     "data_source": bucket["data_source"],
                     "metadata": json.dumps(metadata_obj, ensure_ascii=False),
                     "raw_data": json.dumps(bucket["raw_rows"], ensure_ascii=False),
+                    "allow_overwrite": all(
+                        row.get("SourceFreshness") != "cache_fallback" for row in bucket["raw_rows"]
+                    ),
                 }
             )
 
+        imported = 0
         if upsert_rows:
-            await db.execute(
+            result = await db.execute(
                 text(
                     """
                     INSERT INTO disease_records (
@@ -622,12 +626,13 @@ class BRMonthlyUpdater:
                         data_source = EXCLUDED.data_source,
                         metadata = EXCLUDED.metadata,
                         raw_data = EXCLUDED.raw_data
+                    WHERE :allow_overwrite
                     """
                 ),
                 upsert_rows,
             )
 
-        imported = len(upsert_rows)
+            imported = result.rowcount if result.rowcount >= 0 else len(upsert_rows)
         logger.info(
             "BR monthly import complete: upserted {} rows, skipped_unmapped {}",
             imported,

@@ -163,7 +163,7 @@ def organize(artifacts, *, updater, source, months, history_csv, start_year=None
                 if live_error is not None:
                     raise live_error
                 raise RuntimeError("BR crawler produced no usable rows")
-            if rows is prior:
+            if not live:
                 logs.append(f"[recovery] using previous CSV snapshot with {len(rows)} rows")
             return BRUpdateFetchResult(rows, updater._latest_row_date(rows), Path(history_csv), logs, [source_audit])
     finally:

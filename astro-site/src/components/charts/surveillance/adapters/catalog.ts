@@ -345,6 +345,9 @@ export function adaptCatalog(
             ? cmp
             : "unknown",
         observations,
+        ...(context.kind !== "report" && isDefault && measure === "cases" && entry.official_annual_cases?.length
+          ? { officialAnnualCases: entry.official_annual_cases }
+          : {}),
         events: [],
         loading: !isDefault && !source?.dates ? "unloaded" : "ready",
         provenance: {

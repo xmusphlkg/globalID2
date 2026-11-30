@@ -795,9 +795,11 @@ class CrawlService:
             options = await us.plan_collection(
                 db, country_code=updater.country_code, source=source,
                 force=force, fill_missing=effective_fill_missing,
+                refresh_revisions=scheduled and process,
             )
         logger.info("US collection plan | country={} source={} scheduled={} force={} fill_missing={} plan={}",
-                    updater.country_code, source, scheduled, force, effective_fill_missing, options)
+                    updater.country_code, source, scheduled, force, effective_fill_missing,
+                    {key: value for key, value in options.items() if key != "revision_state"})
         return await run_surveillance(self, task=task, updater=updater, connector=us, source=source, force=force, process=process, connector_options={
             **options, "subdivision": updater.country_code != "US", "task_uuid": task.task_uuid, "force": force,
         })
@@ -819,7 +821,7 @@ class CrawlService:
         from src.services.ingestion.runner import run_surveillance
         config = get_country_bootstrap_config("JP").get("crawler_config", {})
         recent_weeks = max(1, int(config.get("incremental_cache_weeks", 12)))
-        return await run_surveillance(self, task=task, updater=updater, connector=jp, source=source, force=force, process=process, connector_options={"output_csv": updater.output_csv, "force": force, "fill_missing": fill_missing, "incremental_cache_weeks": recent_weeks})
+        return await run_surveillance(self, task=task, updater=updater, connector=jp, source=source, force=force, process=process, connector_options={"output_csv": updater.output_csv, "force": force, "fill_missing": fill_missing, "incremental_cache_weeks": recent_weeks, "revision_cycle": (task.input_data or {}).get("source_revision_cycle")})
 
 
     async def _execute_configured_monthly(self, country_code: str, **kwargs) -> CrawlResult:
@@ -859,11 +861,27 @@ class CrawlService:
                     logger.warning("TW manual historical backfill limited to %s months; %s country-level missing months remain unverified", len(batch), len(historical) - len(batch))
             else:
                 months = recent
-                if scheduled and kwargs["fill_missing"]:
-                    logger.warning("TW scheduled refresh covers only the recent revision window; historical gaps remain unverified and require an explicit backfill")
+                if scheduled and kwargs["fill_missing"] and task_input.get("source_revision_cycle") is None:
+                    logger.warning("TW legacy schedule input covers only the recent revision window")
         else:
             months = await _months_to_fetch(config, updater, fill_missing=kwargs["fill_missing"], force=kwargs["force"], get_database=get_database)
         options = {"months": months, "output_csv": updater.output_csv}
+        revision_cycle = task_input.get("source_revision_cycle")
+        if revision_cycle is not None and not kwargs["force"]:
+            from src.core.source_revision import revisit_month
+            current_year = datetime.now().year
+            if country_code == "HK" and months is None:
+                options["revision_cycle"] = revision_cycle
+            elif country_code in {"HK", "NZ"} and config.start_year < current_year:
+                recent = months if months is not None else updater._default_recent_months()
+                year = config.start_year + revision_cycle % (current_year - config.start_year)
+                options["months"] = sorted(set(recent) | {(year, month) for month in range(1, 13)})
+            elif country_code in {"TW", "AU"}:
+                recent = updater._default_recent_months()
+                options["months"] = sorted(set(months or ()) | set(revisit_month(recent, config.start_year, revision_cycle)))
+            elif country_code == "AT":
+                recent = updater._recent_months(datetime.now(timezone.utc).date(), updater.refresh_recent_months)
+                options["months"] = sorted(set(months or ()) | set(revisit_month(recent, config.start_year, revision_cycle)))
         if country_code == "AU":
             options.update(country_code=updater.country_code, include_current_month=updater.include_current_month, refresh_recent_months=updater.refresh_recent_months)
         elif country_code == "AT":
@@ -1145,6 +1163,13 @@ class CrawlService:
             weeks = sorted(set(updater.history_weeks(today=today, start_year=start_year)).difference(existing) | set(updater._recent_weeks(today)))
         else:
             weeks = updater._recent_weeks(today)
+        cycle = (task.input_data or {}).get("source_revision_cycle")
+        if cycle is not None and not force:
+            all_weeks = updater.history_weeks(today=today, start_year=start_year)
+            years = sorted({week.isocalendar().year for week in all_weeks})
+            if years:
+                chosen = years[cycle % len(years)]
+                weeks = sorted(set(weeks) | {week for week in all_weeks if week.isocalendar().year == chosen})
         return await run_surveillance(
             self, task=task, updater=updater, connector=de, source=source,
             force=force, process=process,
@@ -1165,7 +1190,7 @@ class CrawlService:
         return await run_surveillance(
             self, task=task, updater=updater, connector=sg, source=source,
             force=force, process=process,
-            connector_options={"force": force, "fill_missing": fill_missing, "start_year": start_year, "history_csv": updater.output_csv},
+            connector_options={"force": force, "fill_missing": fill_missing, "start_year": start_year, "history_csv": updater.output_csv, "revision_cycle": (task.input_data or {}).get("source_revision_cycle")},
         )
 
     async def _execute_th_tableau(
@@ -1239,6 +1264,7 @@ class CrawlService:
                 "max_reports": options.get("max_reports", DEFAULT_MAX_REPORTS),
                 "resume_plan_hash": options.get("resume_plan_hash"),
                 "recent_years": options.get("recent_years", 3),
+                "revision_cycle": options.get("source_revision_cycle"),
             },
         )
 
@@ -1262,12 +1288,21 @@ class CrawlService:
         from src.core.source_channels import source_channel
         channel = source_channel(updater.country_code, source)
         managed_update = supplied.get("scheduled_trigger") or supplied.get("automation_job_id")
+        revision_cycle = supplied.get("source_revision_cycle")
+        end_year = supplied.get("end_year")
         if channel and managed_update and not supplied.get("start_year") and not force:
             years = max(1, min(24, int(supplied.get("revision_window_months") or channel["refresh_years"])))
             start_year = max(updater.full_history_start_year, datetime.now(timezone.utc).year - years + 1)
+            if end_year is None and revision_cycle is not None:
+                from src.core.source_revision import archive_year_window
+                start_year, end_year, revision_cycle = archive_year_window(
+                    updater.full_history_start_year, start_year, revision_cycle
+                )
         if not updater.full_history_start_year <= int(start_year) <= datetime.now(timezone.utc).year:
             raise ValueError("start_year is outside the official historical archive range")
         options = {"start_year": int(start_year), "force": force}
+        if revision_cycle is not None:
+            options["revision_cycle"] = revision_cycle
         if module in {spec["module"] for spec in SOUTH_ASIA_ALL_SOURCES.values()}:
             for name in ("max_reports", "max_pages", "max_directory_pages"):
                 if name in supplied:
@@ -1286,8 +1321,8 @@ class CrawlService:
                 # or race its parser cache's temporary-file replacement.
                 options["download_cache_directory"] = Path("data/cache/pe/routine-downloads")
                 options["parse_cache_directory"] = Path("data/cache/pe/routine-parses")
-        if supplied.get("end_year") is not None:
-            options["end_year"] = int(supplied["end_year"])
+        if end_year is not None:
+            options["end_year"] = int(end_year)
         return await run_surveillance(
             self, task=task, updater=updater,
             connector=import_module(f"src.services.ingestion.countries.{module}"),

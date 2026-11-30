@@ -44,7 +44,7 @@ golden writer or modifies another task's fixtures.
   are enforced by SQL, rather than emulated with a dictionary of parameters.
 - US uses its source-specific eight-week revision window, including the exact
   boundary and forced imports. Annual NHSS revisions bypass the weekly cutoff.
-- JP checks both row-level and whole-source date gates, and forced imports.
+- JP checks corrections to existing weeks, including imports stored under the former week-end timestamp and fallback after a failed fetch.
 - CN's real `check_new_data` reads a fixture database before the old report can
   reach parsing. A later province record must not advance the national cursor.
 - Monthly sources keep their existing revision rules when the database cursor

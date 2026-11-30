@@ -248,6 +248,7 @@ class AustriaAGESRadarCrawler(BaseCrawler):
                     key = (_text(cached.get("Date")), category_code(cached))
                     if all(key):
                         merged[key] = {name: _text(value) for name, value in cached.items()}
+                        merged[key]["SourceFreshness"] = "cache_fallback"
         for row in rows:
             merged[(row["Date"], category_code(row))] = row
         rows = sorted(merged.values(), key=lambda row: (row["Date"], category_code(row)))

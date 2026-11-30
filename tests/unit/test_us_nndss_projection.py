@@ -103,3 +103,40 @@ def test_botulism_incidence_uses_components_after_week_alignment():
     ]
     point, = project_us_nndss_weekly([], rows)
     assert (point["date"], point["cases"], point["incidence_rate"]) == ("2021-01-11", 6, 6)
+
+
+def test_annual_projection_overwrites_by_complete_mmwr_year_across_all_public_outputs():
+    from src.generation.us_nndss_annual import annual_case_totals
+    from src.generation.direct_download.rows import build_disease_download_rows
+    from src.generation.public_series_store import build_public_series_row
+    from src.generation.site_data_views import _series_entry_from_published_row
+
+    def week(year, number, current, previous=None, area="US RESIDENTS"):
+        return {**observation("D028", "Pertussis", "2024-12-28", 212), "nndss_year_end": {
+            "ReportingArea": area, "MMWRYear": year, "MMWRWeek": number,
+            "CumulativeYTDCurrentYear": current, "CumulativeYTDPreviousYear": previous,
+        }}
+
+    first = week(2024, 52, 35435)
+    updated = week(2025, 52, 28132, 43321, "U.S. Residents")
+    # 2025 is a 53-week year. Week 52 can close the 2024 comparison only.
+    points = annual_case_totals([updated, first], ["Pertussis"])
+    assert points == [{"year": 2024, "cases": 43321, "as_of": "2025-12-27",
+                       "start": "2023-12-31", "end_exclusive": "2024-12-29"}]
+    lower = week(2025, 53, 28783, 43000)
+    points = annual_case_totals([lower, first, updated, week(2025, 53, 0, 0, "TOTAL")], ["Pertussis"])
+    assert [(p["year"], p["cases"]) for p in points] == [(2024, 43000), (2025, 28783)]
+    withdrawn = week(2025, 53, 0)
+    withdrawn["nndss_year_end"]["CumulativeYTDPreviousYearFlag"] = "U"
+    assert annual_case_totals([first, withdrawn], ["Pertussis"])[0]["cases"] is None
+    assert annual_case_totals([first], ["another", "Pertussis"]) == []
+
+    series = {"dates": ["2024-12-28"], "cases": [212], "deaths": [None], "incidence_rates": [None],
+              "selected_series_codes": ["Pertussis"], "official_annual_cases": points}
+    row = build_public_series_row("US", "D028", series, source_high_water=None)
+    assert _series_entry_from_published_row(row, {})["official_annual_cases"] == points
+    previous = build_public_series_row("US", "D028", {**series, "official_annual_cases":
+        annual_case_totals([first], ["Pertussis"])}, source_high_water=None)
+    assert row["content_hash"] != previous["content_hash"]
+    exported = build_disease_download_rows({"disease_id": "D028", "country_series": {"US": series}}, {}, {})
+    assert [r["value"] for r in exported if r.get("projection_policy") == "official_year_end_cumulative"] == [43000, 28783]

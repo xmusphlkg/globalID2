@@ -182,6 +182,14 @@ def parse_nz_pdf(
     )
 
 
+def _monthly_case_columns(table) -> bool:
+    """PHF lists a month's cases next to year-to-date cases and a 12-month rate."""
+    header = " ".join(" ".join(str(cell or "") for cell in row) for row in table[:4])
+    header = " ".join(header.lower().split())
+    return ("cases" in header and ("cumulative" in header or "since" in header)
+            and "rate" in header and not re.search(r"\bage group|\bby age|\bdistrict health board", header))
+
+
 def _looks_like_national_table(table: List[List[Optional[str]]]) -> bool:
     """
     Determine if a table is the national surveillance summary.
@@ -207,7 +215,7 @@ def _looks_like_national_table(table: List[List[Optional[str]]]) -> bool:
     for row in table[:3]:
         header_text += " ".join(str(cell or "") for cell in row).lower()
 
-    if "current year" not in header_text:
+    if "current year" not in header_text or not _monthly_case_columns(table):
         return False
 
     # Check that we have disease-like rows
@@ -255,13 +263,13 @@ def _parse_national_table(
         prev_cumulative = _safe_int(row[5] if len(row) > 5 else None)
         prev_rate = _safe_float(row[6] if len(row) > 6 else None)
 
-        if cases is None and cumulative is None:
+        if cases is None:
             continue
 
         rows.append({
             "Date": report_date.isoformat(),
             "RawDiseaseLabel": disease_name,
-            "Cases": str(cases if cases is not None else 0),
+            "Cases": str(cases),
             "CumulativeTotal": str(cumulative) if cumulative is not None else "",
             "Rate": str(rate) if rate is not None else "",
             "PrevYearCases": str(prev_cases) if prev_cases is not None else "",
@@ -277,7 +285,7 @@ def _parse_national_table(
 
 def _fallback_parse(pdf, year: int, month: int) -> Tuple[List[Dict[str, str]], Optional[int]]:
     """
-    Fallback parsing strategy: look for any table with known disease names.
+    Recognize a monthly national summary with a split or missing top header.
     """
     known_diseases = {
         "campylobacteriosis", "cryptosporidiosis", "dengue", "giardiasis",
@@ -290,7 +298,7 @@ def _fallback_parse(pdf, year: int, month: int) -> Tuple[List[Dict[str, str]], O
     for page_idx, page in enumerate(pdf.pages):
         tables = page.extract_tables()
         for table in tables:
-            if not table or len(table) < 10:
+            if not table or len(table) < 10 or not _monthly_case_columns(table):
                 continue
 
             # Count how many rows have a known disease name
@@ -377,13 +385,13 @@ def parse_nz_xls(
             prev_cumulative = _safe_int(str(ws.cell_value(row_idx, col_offset + 5)) if ws.ncols > col_offset + 5 else None)
             prev_rate = _safe_float(str(ws.cell_value(row_idx, col_offset + 6)) if ws.ncols > col_offset + 6 else None)
 
-            if cases is None and cumulative is None:
+            if cases is None:
                 continue
 
             rows.append({
                 "Date": report_date.isoformat(),
                 "RawDiseaseLabel": disease_name,
-                "Cases": str(cases if cases is not None else 0),
+                "Cases": str(cases),
                 "CumulativeTotal": str(cumulative) if cumulative is not None else "",
                 "Rate": str(rate) if rate is not None else "",
                 "PrevYearCases": str(prev_cases) if prev_cases is not None else "",

@@ -955,3 +955,19 @@ test("weekly seasonality stays unavailable without an exact declared ISO calenda
   assert.equal(result.lines.length, 0);
   assert.ok(result.diagnostics.some((item) => item.code === "seasonality_calendar_unknown"));
 });
+
+test("annual CDC view uses the latest complete MMWR-year count and retains the native weekly observation", () => {
+  const us = entry({
+    disease_id: "D028", dates: ["2024-12-28"], cases: [212],
+    period_granularity: "weekly", period_granularity_basis: "source",
+    official_annual_cases: [{year: 2024, cases: 43321, as_of: "2025-12-27",
+      start: "2023-12-31", end_exclusive: "2024-12-29"}],
+  });
+  const catalog = adaptCatalog({US: us}, {...context, diseaseId: "D028"});
+  const config = {...initialConfig(catalog), task: "trend" as const, measures: ["cases"] as Measure[],
+    window: null, selectionIds: ["US::published"]};
+  const annual = analyze(catalog, {...config, aggregation: "annual"});
+  assert.deepEqual(annual.lines[0].points.map(p => p.value), [43321]);
+  assert.equal(annual.lines[0].points[0].period.endExclusive, "2024-12-29");
+  assert.deepEqual(analyze(catalog, {...config, aggregation: "native"}).lines[0].points.map(p => p.value), [212]);
+});

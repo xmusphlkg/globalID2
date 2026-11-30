@@ -200,38 +200,23 @@ class AUMonthlyUpdater:
         archive_rows: List[Dict[str, str]],
         prior_rows: List[Dict[str, str]],
     ) -> Tuple[str, List[Dict[str, str]]]:
-        recovery_candidates = [
-            ("raw archive", archive_rows, 1),
-            ("previous CSV snapshot", prior_rows, 0),
-        ]
-        largest_recovery = max(
-            (len(rows) for _label, rows, _priority in recovery_candidates),
-            default=0,
+        # Only borrow missing keys when the live extract is materially short.
+        # The size of an archive says nothing about the freshness of a case count.
+        label, recovery = ("raw archive", archive_rows) if len(archive_rows) >= len(prior_rows) else (
+            "previous CSV snapshot", prior_rows
         )
-        if live_rows and (
-            largest_recovery == 0
-            or len(live_rows) >= largest_recovery * _LIVE_COMPLETENESS_RATIO
-        ):
-            # Small differences usually mean the source removed or renamed a
-            # disease. Prefer the fresh snapshot instead of resurrecting stale
-            # archive files; reserve recovery for materially partial fetches.
+        if live_rows and len(live_rows) >= len(recovery) * _LIVE_COMPLETENESS_RATIO:
             return "live fetch", live_rows
-
-        candidates = [
-            *([("live fetch", live_rows, 2)] if live_rows else []),
-            *[
-                (label, rows, priority)
-                for label, rows, priority in recovery_candidates
-                if rows
-            ],
-        ]
-        if not candidates:
+        if not recovery:
             return "", []
-        label, rows, _priority = max(
-            candidates,
-            key=lambda item: (len(item[1]), item[2]),
-        )
-        return label, rows
+        cached = [{**row, "SourceFreshness": "cache_fallback"} for row in recovery]
+        if not live_rows:
+            return label, cached
+
+        from src.services.ingestion.snapshot_merge import merge_snapshot_rows
+
+        rows, _ = merge_snapshot_rows(live_rows, cached, dimensions=("GeographyKey",))
+        return f"{label} for missing keys alongside live fetch", rows
 
     def _write_rows_to_output_csv(self, rows: List[Dict[str, str]]) -> AUFetchSummary:
         ordered_rows = sorted(rows, key=lambda r: (r["Date"], r["RawDiseaseLabel"]))
@@ -711,7 +696,7 @@ class AUMonthlyUpdater:
         skipped_unmapped = 0
         seen_keys: set[Tuple[datetime, int, int]] = set()
 
-        for row in rows:
+        for row in sorted(rows, key=lambda item: item.get("SourceFreshness") == "cache_fallback"):
             try:
                 day = datetime.strptime(row.get("Date", ""), "%Y-%m-%d").replace(tzinfo=timezone.utc)
             except ValueError:
@@ -765,11 +750,13 @@ class AUMonthlyUpdater:
                     "incidence_rate": incidence,
                     "metadata": json.dumps(metadata_obj),
                     "raw_data": json.dumps(row),
+                    "allow_overwrite": row.get("SourceFreshness") != "cache_fallback",
                 }
             )
 
+        imported = 0
         if upsert_rows:
-            await db.execute(
+            result = await db.execute(
                 text(
                     """
                     INSERT INTO disease_records (
@@ -789,12 +776,13 @@ class AUMonthlyUpdater:
                         incidence_rate = EXCLUDED.incidence_rate,
                         metadata = EXCLUDED.metadata,
                         raw_data = EXCLUDED.raw_data
+                    WHERE :allow_overwrite
                     """
                 ),
                 upsert_rows,
             )
 
-        imported = len(upsert_rows)
+            imported = result.rowcount if result.rowcount >= 0 else len(upsert_rows)
         logger.info(
             "AU monthly import complete: upserted {} rows, skipped_unmapped {}",
             imported,

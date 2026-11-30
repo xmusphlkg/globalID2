@@ -17,15 +17,26 @@ from src.services.ingestion.strategies import ChinaReportCommitStrategy
 from src.services.exceptions import TaskCancelledError
 
 
-async def collect(writer, *, crawler, source, force, fill_missing):
+async def collect(writer, *, crawler, source, force, fill_missing, revision_cycle=None):
     # Index helpers use synchronous requests; keep them off the worker loop.
     from src.services.ingestion.capture import capture_writer
     with capture_writer(writer):
-        candidates = await crawler.fetch_list(source=source)
+        candidates = await crawler.fetch_list(source=source, **({"revision_cycle": revision_cycle} if revision_cycle is not None else {}))
     if not candidates:
         raise RuntimeError(f"China source index returned no reports: {source}")
     candidates = crawler._select_preferred_period_results(candidates)
-    selected = candidates if force else (await crawler.check_new_data(candidates, fill_missing=fill_missing))["new"]
+    if force:
+        selected = candidates
+    else:
+        checked = await crawler.check_new_data(candidates, fill_missing=fill_missing)
+        selected = list(checked["new"])
+        if revision_cycle is not None:
+            from src.core.source_revision import revision_batch
+            previous = sorted(checked["existing"], key=lambda report: report.date, reverse=True)
+            targets = revision_batch(previous, 3, revision_cycle)
+            targets.extend(report for report in previous if (report.metadata or {}).get("historical_recheck"))
+            wanted = {report.url for report in targets}
+            selected.extend(report for report in previous if report.url in wanted)
     failed = 0
     blocked = 0
     reports = []
@@ -98,7 +109,10 @@ async def run(service, *, task, source, force, process, fill_missing):
         run_id = audit.id
     try:
         await stages.transition("collect")
-        artifacts, failed = await collect(writer, crawler=crawler, source=source, force=force, fill_missing=fill_missing)
+        artifacts, failed = await collect(
+            writer, crawler=crawler, source=source, force=force, fill_missing=fill_missing,
+            revision_cycle=(task.input_data or {}).get("source_revision_cycle"),
+        )
         await stages.finish(metrics={"artifact_count": len(artifacts), "failed_reports": failed,
                                      "blocked_reports": sum(a.kind == "blocked_html_report" for a in writer.artifacts)})
         await stages.transition("organize")

@@ -54,6 +54,7 @@ async def runtime_options(updater, options, *, default_basis):
         "coverage": [(code, end, stamp.isoformat()) for (code, end), stamp in coverage.items()],
         "revision_window_months": int(options.get("revision_window_months") or updater.refresh_recent_months),
         "max_weeks_per_category": 4,
+        "revision_cycle": options.get("source_revision_cycle"),
     }}
 
 
@@ -62,6 +63,7 @@ class RefreshPlan:
         self.calendars = calendars
         self.as_of = as_of
         self.now = now or datetime.now(timezone.utc)
+        self.revision_cycle = state.get("revision_cycle")
         self.months = int(state.get("revision_window_months", 3))
         self.budget = int(state.get("max_weeks_per_category", 4))
         if not 1 <= self.months <= 24 or not 4 <= self.budget <= 26:
@@ -88,6 +90,13 @@ class RefreshPlan:
         # A permanently failing old report must never consume the revision
         # lane. Keep one due revision even while recovering a large outage.
         selected.extend(due[:1])
+        if self.revision_cycle is not None:
+            older = [item for item in periods[:-1] if item[0] < self.window
+                     and (code, item[0].isoformat()) in self.coverage]
+            # Leave room to recover missing weeks even with a four-report budget.
+            if older and (not missing or self.revision_cycle % 2 == 0):
+                turn = self.revision_cycle // 2 if missing else self.revision_cycle
+                selected.append(older[turn % len(older)])
         capacity = self.budget - len(selected)
         if len(missing) <= capacity:
             selected.extend(missing)

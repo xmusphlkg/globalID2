@@ -321,7 +321,7 @@ class ArgentinaBENCrawler(BaseCrawler):
         super().__init__(timeout=60, delay=0.15, max_retries=2)
         self.archive_dir = Path(archive_dir or DEFAULT_ARCHIVE)
 
-    def discover(self, *, start_year=HISTORY_START_YEAR):
+    def discover(self, *, start_year=HISTORY_START_YEAR, end_year=None):
         queue = [LANDING_URL, LEGACY_URL]
         visited, references, indexes, failures = set(), {}, [], []
         while queue:
@@ -341,7 +341,7 @@ class ArgentinaBENCrawler(BaseCrawler):
                     references.setdefault(item["url"], item)
                 elif re.search(r"boletines[-/]?(20\d{2})", path) or "boletines-epidemiologicos" in path:
                     year = re.search(r"20\d{2}", path)
-                    if not year or int(year.group()) >= int(start_year):
+                    if not year or int(start_year) <= int(year.group()) <= int(end_year or 9999):
                         queue.append(item["url"])
         if not references:
             raise ArgentinaBENContractError("No official BEN PDF links discovered")

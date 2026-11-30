@@ -215,23 +215,20 @@ class TWMonthlyUpdater:
             prior_rows=prior_rows,
         )
 
-        candidates: List[Tuple[str, List[Dict[str, str]], int]] = []
         if live_rows:
-            candidates.append(("live fetch", live_rows, 1))
-        if raw_candidate:
-            candidates.append(("raw monthly cache", raw_candidate, 0))
-        if prior_candidate:
-            candidates.append(("previous CSV snapshot", prior_candidate, 0))
+            from src.services.ingestion.countries.monthly_refresh import merge_monthly_refresh
 
-        if not candidates:
-            if live_error is not None:
-                raise live_error
-            raise RuntimeError("TW crawler produced no usable rows")
-
-        selected_label, rows, _ = max(candidates, key=lambda item: (len(item[1]), item[2]))
-        if selected_label != "live fetch":
-            logs.append(f"[recovery] using {selected_label} with {len(rows)} rows")
+            rows, _ = merge_monthly_refresh(live_rows, [*prior_candidate, *raw_candidate],
+                                             requested_months=requested_months, country_code="TW")
+        elif raw_candidate or prior_candidate:
+            label = "raw monthly cache" if raw_candidate else "previous CSV snapshot"
+            rows = [{**row, "SourceFreshness": "cache_fallback"} for row in (raw_candidate or prior_candidate)]
+            logs.append(f"[recovery] using {label} with {len(rows)} rows")
             self._write_rows(self.output_csv, rows)
+        elif live_error is not None:
+            raise live_error
+        else:
+            raise RuntimeError("TW crawler produced no usable rows")
 
         return TWUpdateFetchResult(
             rows=rows,
@@ -545,11 +542,13 @@ class TWMonthlyUpdater:
                     "data_source": bucket["data_source"],
                     "metadata": json.dumps(metadata_obj, ensure_ascii=False),
                     "raw_data": json.dumps(bucket["raw_rows"], ensure_ascii=False),
+                    "allow_overwrite": all(row.get("SourceFreshness") != "cache_fallback" for row in bucket["raw_rows"]),
                 }
             )
 
+        imported = 0
         if upsert_rows:
-            await db.execute(
+            result = await db.execute(
                 text(
                     """
                     INSERT INTO disease_records (
@@ -567,12 +566,13 @@ class TWMonthlyUpdater:
                         data_source = EXCLUDED.data_source,
                         metadata = EXCLUDED.metadata,
                         raw_data = EXCLUDED.raw_data
+                    WHERE :allow_overwrite
                     """
                 ),
                 upsert_rows,
             )
 
-        imported = len(upsert_rows)
+            imported = result.rowcount if result.rowcount >= 0 else len(upsert_rows)
         logger.info(
             "TW monthly import complete: upserted {} rows, skipped_unmapped {}",
             imported,

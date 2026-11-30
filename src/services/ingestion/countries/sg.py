@@ -54,8 +54,18 @@ async def collect(
         if full
         else sorted({max(2024, current_year - 1), current_year})
     )
+    revision_cycle = options.get("revision_cycle")
+    revisit_history = False
+    if revision_cycle is not None and not full:
+        # 2012–2022 is one historical CSV; 2023 onwards are annual workbooks.
+        older = [None, *range(2023, min(years))]
+        selected = older[revision_cycle % len(older)]
+        if selected is None:
+            revisit_history = True
+        else:
+            years = sorted({*years, selected})
     try:
-        if full:
+        if full or revisit_history:
             response = await asyncio.to_thread(crawler.get, OPEN_DATA_POLL_URL)
             await writer.write(
                 response.content,
@@ -150,6 +160,7 @@ def organize(
             for rawrow in csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))):
                 row = {str(key): _text(value) for key, value in rawrow.items()}
                 if row.get("Date") and row.get("SourceDiseaseCode"):
+                    row["SourceFreshness"] = "cache_fallback"
                     merged[(row["Date"], row["SourceDiseaseCode"])] = row
         elif artifact.kind == "historical_csv":
             fresh.extend(parse_historical_csv(raw, source_url=OPEN_DATA_POLL_URL))
@@ -197,6 +208,9 @@ def organize(
             HISTORY_START_YEAR, min(datetime.now(timezone.utc).year, int(start_year))
         )
         rows = [row for row in rows if int(row.get("Year") or 0) >= first]
+    elif options.get("revision_cycle") is not None:
+        fresh_keys = {(row["Date"], row["SourceDiseaseCode"]) for row in fresh}
+        rows = [row for row in rows if (row["Date"], row["SourceDiseaseCode"]) in fresh_keys]
     else:
         recent = sorted({_date(row) for row in rows}, reverse=True)[
             : updater.refresh_recent_weeks

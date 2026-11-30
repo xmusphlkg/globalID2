@@ -357,6 +357,7 @@ async def _fetch_published_rows_by_country(session, country_codes: list[str]) ->
                 "country_code": row.country_code,
                 "disease_id": row.disease_id,
                 "period_starts": list(row.period_starts or []),
+                "official_annual_cases": row.official_annual_cases,
                 "cases": list(row.cases or []),
                 "deaths": list(row.deaths or []),
                 "incidence": list(row.incidence or []),

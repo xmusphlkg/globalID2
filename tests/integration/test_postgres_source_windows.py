@@ -405,3 +405,74 @@ async def test_holding_creation_repeat_and_new_mapping_remain_atomic(window_data
         assert set((await db.execute(select(DiseaseSurveillanceSeries.series_code))).scalars()) == before
         assert [row["series_code"] for row in await snapshot(db)] == ["MAPPED"]
         assert len(await snapshot(db, PublishDirty.__table__)) == 1
+
+async def test_nndss_cumulative_only_change_marks_both_years_and_replay_is_quiet(window_database):
+    sessions, _ = window_database
+    row = point(value=212, time=datetime(2025, 12, 27, tzinfo=timezone.utc),
+                geography_key="country:US:national",
+                raw_data={"MMWRYear": "2025", "MMWRWeek": "52", "CumulativeYTDPreviousYear": "43500"})
+    row["metadata"]["source_id"] = "SRC_US_NNDSS"
+
+    async def persist(db, candidate):
+        return await PreparedStore().save_rows(
+            db, [candidate], "US", source_id="SRC_US_NNDSS", quality_policy=SeriesObservationQualityPolicy(mode="off"),
+        )
+
+    async with sessions.begin() as db:
+        await db.execute(text("INSERT INTO countries (code) VALUES ('US')"))
+        await register(db, [row], "US", "SRC_US_NNDSS")
+        await persist(db, row)
+
+    row["raw_data"]["CumulativeYTDPreviousYear"] = "43321"
+    async with sessions.begin() as db:
+        update = await persist(db, row)
+        assert {change["time_start"][:4] for change in update.publication_changes} == {"2024", "2025"}
+        await mark_observation_changes_dirty(db, result=update, scope_key="US", task_uuid="cdc-change")
+        stored = (await snapshot(db))[0]
+        assert stored["value"] == 212 and stored["raw_data"]["CumulativeYTDPreviousYear"] == "43321"
+    row["raw_data"]["RetrievedAt"] = "later"
+    async with sessions.begin() as db:
+        repeated = await persist(db, row)
+        assert repeated.publication_changes == ()
+        assert len(await snapshot(db, DiseaseSeriesObservationRevision.__table__)) == 2
+
+
+async def test_stale_file_fallback_can_fill_gap_but_cannot_revert_an_existing_value(window_database):
+    sessions, _ = window_database
+    latest = point("S1", value=9)
+    cached = [point("S1", value=1), point("S2", value=5)]
+    for row in cached:
+        row["raw_data"] = {"SourceFreshness": "cache_fallback"}
+
+    async def persist(db, candidates):
+        return await PreparedStore().save_rows(db, candidates, "CA", source_id="SRC_TEST",
+                                              quality_policy=SeriesObservationQualityPolicy(mode="off"))
+
+    async with sessions.begin() as db:
+        await register(db, cached)
+        await persist(db, [latest])
+    async with sessions.begin() as db:
+        result = await persist(db, cached)
+        assert {r["series_code"] for r in result.publication_changes} == {"S2"}
+        assert {(r["series_code"], r["value"]) for r in await snapshot(db)} == {("S1", 9), ("S2", 5)}
+    async with sessions.begin() as db:
+        assert (await persist(db, cached)).publication_changes == ()
+
+
+async def test_older_pdf_cannot_undo_a_later_bulletin_for_the_same_period(window_database):
+    sessions, _ = window_database
+    row = point()
+    async with sessions.begin() as db:
+        await register(db, [row])
+    for published, value, changed in [
+        ("2025-01-02", 12, True), ("2025-02-10", 12, False),
+        ("2025-01-14", 99, False), ("2025-02-10", 8, True),
+    ]:
+        async with sessions.begin() as db:
+            candidate = {**row, "value": value, "raw_data": {"SourcePublishedAt": published}}
+            result = await PreparedStore().save_rows(db, [candidate], "CA", source_id="SRC_TEST",
+                                                     quality_policy=SeriesObservationQualityPolicy(mode="off"))
+            assert bool(result.publication_changes) == changed
+    async with sessions() as db:
+        stored = (await snapshot(db))[0]
+        assert stored["value"] == 8 and stored["raw_data"]["SourcePublishedAt"] == "2025-02-10"

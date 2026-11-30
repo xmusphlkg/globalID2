@@ -174,7 +174,7 @@ def organize(artifacts, *, updater, source, months=None, history_csv=None, start
                 if live_error is not None:
                     raise live_error
                 raise RuntimeError("KR crawler produced no usable rows")
-            if rows is prior:
+            if not live:
                 logs.append(f"[recovery] using previous CSV snapshot with {len(rows)} rows")
             return KRUpdateFetchResult(rows, updater._latest_row_date(rows), Path(history_csv), logs, [source_audit])
     finally:

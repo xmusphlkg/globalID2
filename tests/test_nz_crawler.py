@@ -170,3 +170,44 @@ def test_dhb_annual_rows_fall_back_when_raw_github_fails(monkeypatch):
     assert len(rows) == len(DHB_JURISDICTIONS)
     assert rows[0]["SourceURL"] == DHB_TOTAL_CSV_MIRRORS[1]
     assert rows[0]["Cases"] == "3"
+
+
+def test_year_archive_chooses_monthly_national_pdf_by_period(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from src.data.crawlers.nz import NewZealandPHFCrawler
+    package = io.BytesIO()
+    with zipfile.ZipFile(package, "w") as zf:
+        for name in ("201702AgeNational.pdf", "201702Rolling.pdf", "201702Nat.pdf",
+                     "201703AnnualAgeGroup.pdf", "201704DHB.pdf"):
+            zf.writestr(name, name.encode())
+    crawler = NewZealandPHFCrawler()
+    monkeypatch.setattr(crawler, "resolve_download_url", lambda report: "https://test.example/2017.zip")
+    monkeypatch.setattr(crawler.session, "get", Mock(return_value=SimpleNamespace(
+        content=package.getvalue(), raise_for_status=lambda: None,
+    )))
+    selected = crawler.resolve_yearly_archive({"year": 2017})
+    assert [(row["month"], row["filename"]) for row in selected] == [(2, "201702Nat.pdf")]
+
+
+def test_pdf_fallback_cannot_treat_age_table_as_monthly_counts():
+    from types import SimpleNamespace
+    from src.data.parsers.nz_pdf_parser import _fallback_parse
+    labels = ("Measles", "Mumps", "Giardiasis", "Malaria", "Pertussis", "Salmonellosis",
+              "Shigellosis", "Hepatitis", "Campylobacteriosis", "Dengue")
+    tab = [["Disease", "Age 0–4", "Age 5–9", "Age 10–14", "Total cases"],
+           *[[label, "2", "3", "3", "8"] for label in labels]]
+    pdf = SimpleNamespace(pages=[SimpleNamespace(extract_tables=lambda: [tab])])
+    assert _fallback_parse(pdf, 2017, 6) == ([], None)
+
+
+def test_national_workbook_blank_monthly_count_beside_ytd_cannot_create_zero():
+    from openpyxl import Workbook
+    from src.data.crawlers.nz import NewZealandPHFCrawler
+    sheet = Workbook().active
+    sheet.append(["National Surveillance"])
+    sheet.append(["Disease", "May Cases", "Since Jan 1", "Rate", "Previous May Cases"])
+    sheet.append(["Pertussis", None, 115, 1.5, 20])
+    sheet.append(["Measles", 0, 10, 2.7, 1])
+    values = NewZealandPHFCrawler()._parse_national_sheet(sheet, 2024, 5)
+    assert [(row["RawDiseaseLabel"], row["Cases"]) for row in values] == [("Measles", "0")]

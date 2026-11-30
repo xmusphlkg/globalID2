@@ -91,6 +91,22 @@ def _source_observation_rows(
     source_columns: dict,
 ) -> list[dict]:
     rows: list[dict] = []
+    for annual in series.get("official_annual_cases") or []:
+        rows.append({
+            **base_columns, **source_columns,
+            "record_kind": "source_series_observation",
+            "date": f"{annual['year']}-01-01", "year_month": f"{annual['year']}-01",
+            "value": annual["cases"], "cases": annual["cases"],
+            "series_code": f"{series['selected_series_codes'][0]}:MMWR-year",
+            "source_system": "SRC_US_NNDSS", "source_label": "CDC U.S. residents, complete MMWR year",
+            "primary_source_url": "https://data.cdc.gov/d/x9gk-5huc",
+            "temporal_granularity": "annual", "metric_type": "case_notifications",
+            "unit": "count", "geography_key": "country:US:national", "dimension_key": "all",
+            "projection_policy": "official_year_end_cumulative",
+            "quality_status": "provisional" if annual["cases"] is not None else "not_reported",
+            "provenance_note": f"MMWR year {annual['year']}, [{annual['start']}, {annual['end_exclusive']}); "
+                               f"CDC reporting week ending {annual['as_of']}.",
+        })
     for source_series in series.get("source_series") or []:
         dates = source_series.get("dates") or []
         values = source_series.get("values") or []

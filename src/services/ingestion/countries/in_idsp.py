@@ -16,6 +16,7 @@ from src.data.crawlers.in_idsp import (
     IndiaIDSPCrawler, discover_reports, parse_report_pdf,
 )
 from src.data.crawlers.za_cache import NICDReportCache
+from src.core.source_revision import revision_batch
 from src.services.ingestion.artifacts import read_artifact
 
 
@@ -37,7 +38,7 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR
         await writer.write(response.content, source_url=response.url, kind="html_report",
                            metadata={"endpoint": "directory", "retrieved_at": datetime.now(timezone.utc).isoformat()})
         available = discover_reports(response.content, start_year=start_year, end_year=end_year)
-        reports = available[-limit:]
+        reports = list(reversed(revision_batch(list(reversed(available)), limit, options.get("revision_cycle"))))
         download_workers = max(1, min(int(options.get("download_workers", 4)), 8))
         limiter = asyncio.Semaphore(download_workers)
 

@@ -271,6 +271,12 @@ def build_country_data(
             ),
         }
 
+        if country_code == "US":
+            from .us_nndss_annual import annual_case_totals
+            totals = annual_case_totals(source_by_disease[disease_id], provenance.get("selected_series_codes") or [])
+            if totals:
+                disease_series[disease_id]["official_annual_cases"] = totals
+
     incidence_source_counts: dict[str, int] = defaultdict(int)
     for rec in records:
         source = rec.get("incidence_rate_source") or "missing_population"
@@ -443,6 +449,7 @@ def _series_entry_from_published_row(row: dict, diseases_by_id: dict) -> dict:
         "quality_statuses": [],
         "point_granularities": [],
         "point_series_codes": [source_code] * len(dates) if source_code else [],
+        **({"official_annual_cases": row["official_annual_cases"]} if row.get("official_annual_cases") else {}),
         "point_data_layers": [],
         "provisional_from": None,
         "total_cases": int(total_cases if total_cases is not None else sum(observed_cases)),
@@ -737,6 +744,12 @@ def build_disease_data(
                 "date_pattern" if display_granularity else "unknown"
             ),
         }
+
+        if country_code == "US":
+            from .us_nndss_annual import annual_case_totals
+            totals = annual_case_totals(disease_source_records, provenance.get("selected_series_codes") or [])
+            if totals:
+                country_series[country_code]["official_annual_cases"] = totals
 
     subdivision_country_codes = sorted(
         code for code in country_series if "-" in code

@@ -131,7 +131,7 @@ def organize(artifacts, *, updater, source, country_code, history_csv, force=Fal
                 if live_error is not None:
                     raise live_error
                 raise RuntimeError("CH IDD crawler produced no usable rows")
-            if selected is prior:
+            if not rows:
                 logs.append(f"[recovery] using previous CSV snapshot with {len(selected)} rows")
             return CHUpdateFetchResult(selected, updater._latest_row_date(selected), Path(history_csv), logs, version, [source_audit])
     finally:

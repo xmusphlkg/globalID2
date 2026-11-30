@@ -342,7 +342,7 @@ def test_us_updater_rejects_unknown_nndss_reporting_area(monkeypatch) -> None:
         USWeeklyUpdater().fetch_latest(source="nndss_api")
 
 
-async def test_import_gate_does_not_let_weekly_latest_date_block_annual_hiv() -> None:
+async def test_historical_correction_and_annual_hiv_both_reach_the_store() -> None:
     class FakeDB:
         def __init__(self) -> None:
             self.inserted: list[dict[str, object]] = []
@@ -358,12 +358,6 @@ async def test_import_gate_does_not_let_weekly_latest_date_block_annual_hiv() ->
         return_value={
             "anthrax": 1,
             NHSS_HIV_LABEL.lower(): 162,
-        }
-    )
-    updater._get_source_latest_dates = AsyncMock(
-        return_value={
-            "US CDC NNDSS": date(2026, 7, 25),
-            "US CDC NHSS": date(2024, 12, 31),
         }
     )
     rows = [
@@ -402,7 +396,8 @@ async def test_import_gate_does_not_let_weekly_latest_date_block_annual_hiv() ->
         source_latest_date=date(2026, 7, 25),
     )
 
-    assert result.inserted_or_updated == 2
+    assert result.inserted_or_updated == 3
+    assert min(row["time"].date() for row in db.inserted) == date(2020, 1, 4)
     assert {(row["disease_id"], row["data_source"]) for row in db.inserted} == {
         (1, "US CDC NNDSS"),
         (162, "US CDC NHSS"),
@@ -425,7 +420,6 @@ async def test_import_skips_missing_cases_without_fabricating_zero() -> None:
     updater = USWeeklyUpdater()
     updater._get_country_id = AsyncMock(return_value=1)
     updater._load_mapping_dict = AsyncMock(return_value={"anthrax": 1})
-    updater._get_source_latest_dates = AsyncMock(return_value={})
     rows = [
         {
             "Date": "2024-01-06",

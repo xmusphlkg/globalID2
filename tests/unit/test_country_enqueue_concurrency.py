@@ -62,9 +62,10 @@ async def test_two_simultaneous_enqueues_create_one_task(monkeypatch):
         monkeypatch.setattr(module.task_manager, "create_task", create_task)
         monkeypatch.setattr(module.task_manager, "update_task_status", update_status)
         service = module.CrawlTaskService()
+        scheduled = {"automation_job_id": "us-test-job", "scheduled_trigger": True}
         results = await asyncio.wait_for(asyncio.gather(
-            service.enqueue_crawl_task(country_code="US"),
-            service.enqueue_crawl_task(country_code="US"),
+            service.enqueue_crawl_task(country_code="US", metadata=scheduled),
+            service.enqueue_crawl_task(country_code="US", metadata=scheduled),
         ), timeout=15)
         assert sorted(result.created for result in results) == [False, True]
         assert results[0].task.task_uuid == results[1].task.task_uuid
@@ -72,6 +73,11 @@ async def test_two_simultaneous_enqueues_create_one_task(monkeypatch):
             tasks = (await db.execute(select(Task))).scalars().all()
             assert len(tasks) == 1
             assert tasks[0].status == TaskStatus.QUEUED
+            assert tasks[0].input_data["source_revision_cycle"] == 0
+        await update_status(tasks[0].task_uuid, TaskStatus.COMPLETED)
+        next_run = await service.enqueue_crawl_task(country_code="US", metadata=scheduled)
+        assert next_run.created
+        assert next_run.task.input_data["source_revision_cycle"] == 1
     finally:
         if engine is not None:
             await engine.dispose()

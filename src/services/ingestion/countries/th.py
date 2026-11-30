@@ -60,7 +60,7 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=DEFAULT_START_YEAR
         request = dict(start_year=start_year, end_year=end_year, disease_codes=disease_codes,
                        mode=effective_mode, report_offset=report_offset, max_reports=max_reports,
                        resume_plan_hash=resume_plan_hash, recent_years=recent_years,
-                       as_of=date.today().isoformat())
+                       as_of=date.today().isoformat(), revision_cycle=options.get("revision_cycle"))
         plan = plan_history_reports(histories, **request)
         if not plan["selected_reports"]:
             raise Thailand506ContractError("No monthly reports in this discovered batch; inspect the year bounds or resume cursor")
@@ -114,6 +114,7 @@ def organize(artifacts, *, updater, source=DEFAULT_SCOPE, start_year=DEFAULT_STA
             report_offset=report_offset, max_reports=max_reports,
             resume_plan_hash=resume_plan_hash, recent_years=recent_years,
             as_of=collection_audit["request"]["as_of"],
+            revision_cycle=options.get("revision_cycle"),
         )
         if recalculated != plan:
             raise Thailand506ContractError("Captured history plan does not match the requested discovery snapshot")

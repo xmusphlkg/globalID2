@@ -19,7 +19,7 @@ from sqlalchemy import (
     String,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, DOUBLE_PRECISION
+from sqlalchemy.dialects.postgresql import ARRAY, DOUBLE_PRECISION, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base, TimestampMixin
@@ -46,6 +46,7 @@ class PublicDiseaseSeries(Base, TimestampMixin):
     incidence: Mapped[list[Optional[float]]] = mapped_column(
         ARRAY(DOUBLE_PRECISION), nullable=False
     )
+    official_annual_cases: Mapped[Optional[list[dict]]] = mapped_column(JSONB(none_as_null=True))
     granularity: Mapped[str] = mapped_column(String(40), nullable=False)
     data_layer: Mapped[str] = mapped_column(String(40), nullable=False)
     source_series_code: Mapped[Optional[str]] = mapped_column(String(180))

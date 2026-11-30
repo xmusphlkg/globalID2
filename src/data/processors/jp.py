@@ -10,7 +10,7 @@ from __future__ import annotations
 import csv
 import json
 from dataclasses import dataclass
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -136,6 +136,10 @@ class JPWeeklyUpdater:
                 ) from exc
 
         rows = self._load_standardized_rows(self.output_csv)
+        if source_key == "local" or not fetch_summary.csv_url:
+            for row in rows:
+                row["SourceFreshness"] = "cache_fallback"
+                row.pop("AuthoritativeRevision", None)
         if self.country_code != self.series_country_code:
             target_geography = f"country:{self.country_code}:national"
             rows = [
@@ -189,6 +193,8 @@ class JPWeeklyUpdater:
                     "MMWRWeek": str(week),
                     "RawDiseaseLabel": disease,
                     "SurveillanceType": _norm_text(row.get("SurveillanceType", "")),
+                    **({"SourceFreshness": row["SourceFreshness"]} if row.get("SourceFreshness") else {}),
+                    **({"AuthoritativeRevision": "true"} if row.get("SourceFreshness") == "live" else {}),
                     "Cases": str(max(0, cases)),
                     "CurrentWeekFlag": _norm_text(row.get("Current week, flag", "")),
                     "Source": self.source_name,
@@ -259,9 +265,6 @@ class JPWeeklyUpdater:
         if not rows:
             return JPUpdateImportResult(0, 0, db_latest_date, source_latest_date, False)
 
-        if not force and db_latest_date is not None and source_latest_date is not None and source_latest_date <= db_latest_date:
-            return JPUpdateImportResult(0, 0, db_latest_date, source_latest_date, False)
-
         country_id = await self._get_country_id(db)
         mapping_dict = await self._load_mapping_dict(db)
 
@@ -269,7 +272,7 @@ class JPWeeklyUpdater:
         skipped_unmapped = 0
         seen_keys: set[Tuple[datetime, int, int]] = set()
 
-        for row in rows:
+        for row in sorted(rows, key=lambda item: item.get("SourceFreshness") == "cache_fallback"):
             # disease_records has no region dimension. The parent-country run
             # writes only its national aggregate; child runs are series-only.
             if self.country_code == self.series_country_code:
@@ -283,7 +286,8 @@ class JPWeeklyUpdater:
                 continue
 
             day = datetime.combine(_mmwr_week_end_date(year, week), time.min).replace(tzinfo=timezone.utc)
-            if not force and db_latest_date is not None and day.date() <= db_latest_date:
+            if (not force and not row.get("SourceFreshness")
+                    and db_latest_date is not None and day.date() <= db_latest_date):
                 continue
 
             label = _norm_text(row.get("RawDiseaseLabel", ""))
@@ -320,11 +324,33 @@ class JPWeeklyUpdater:
                     "data_source": row.get("Source", self.source_name),
                     "metadata": json.dumps(metadata_obj),
                     "raw_data": json.dumps(row),
+                    "allow_overwrite": row.get("SourceFreshness") != "cache_fallback",
+                    "report_year": str(year), "report_week": str(week),
                 }
             )
 
+        imported = 0
         if upsert_rows:
-            await db.execute(
+            # Historical IDWR imports persisted the same reporting week at
+            # a different UTC timestamp. Match the publisher's explicit week
+            # before upserting, so reopening old weeks cannot add a second row.
+            stamps = [entry["time"] for entry in upsert_rows]
+            existing = await db.execute(text("""
+                SELECT time, disease_id,
+                    COALESCE(raw_data ->> 'MMWRYear', raw_data ->> 'Current MMWR Year') AS report_year,
+                    COALESCE(raw_data ->> 'MMWRWeek', raw_data ->> 'MMWR WEEK') AS report_week
+                FROM disease_records
+                WHERE country_id = :country_id AND time BETWEEN :first AND :last
+                  AND data_source IN (:current_source, 'Japan NIID Weekly Sentinel')
+                  AND COALESCE(raw_data ->> 'ReportingArea', raw_data ->> 'Reporting Area') = '総数'
+            """), {"country_id": country_id, "first": min(stamps) - timedelta(days=6),
+                   "last": max(stamps), "current_source": self.source_name})
+            source_times = {(disease, str(year), str(week)): stamp
+                            for stamp, disease, year, week in existing}
+            for entry in upsert_rows:
+                key = (entry["disease_id"], entry.pop("report_year"), entry.pop("report_week"))
+                entry["time"] = source_times.get(key, entry["time"])
+            result = await db.execute(
                 text(
                     """
                     INSERT INTO disease_records (
@@ -342,12 +368,13 @@ class JPWeeklyUpdater:
                         data_source = EXCLUDED.data_source,
                         metadata = EXCLUDED.metadata,
                         raw_data = EXCLUDED.raw_data
+                    WHERE :allow_overwrite
                     """
                 ),
                 upsert_rows,
             )
 
-        imported = len(upsert_rows)
+            imported = result.rowcount if result.rowcount >= 0 else len(upsert_rows)
         logger.info(
             "JP weekly import complete: upserted {} rows, skipped_unmapped {}",
             imported,

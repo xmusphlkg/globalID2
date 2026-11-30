@@ -589,6 +589,28 @@ async def fetch_disease_series_records(
         for label in labels
     }
 
+    # Keep only the two potentially year-closing reports in the national export.
+    # Use the recorded MMWR year/week; the final Saturday can be in January.
+    annual_keys = ("MMWRYear", "MMWRWeek", "ReportingArea", "CumulativeYTDCurrentYear",
+                   "CumulativeYTDCurrentYearFlag", "CumulativeYTDPreviousYear",
+                   "CumulativeYTDPreviousYearFlag")
+    year_end_json = ", ".join(f"'{key}', dso.raw_data->>'{key}'" for key in annual_keys)
+    year_end_cell = (
+        f"CASE WHEN dso.raw_data->>'MMWRWeek' IN ('52','53') "
+        f"THEN jsonb_build_object({year_end_json}) END"
+    )
+    dense_query = use_reviewed_mapping and (
+        disease_ids is None or len(disease_ids) >= _DENSE_REVIEWED_DISEASE_QUERY_THRESHOLD
+    )
+    annual_column = "dso.raw_data->'nndss_year_end'" if dense_query else year_end_cell
+
+    def nndss_year_end_rows(alias: str, *, dense: bool = False) -> str:
+        if country_code != "US":
+            return ""
+        condition = ("dso.raw_data->>'nndss_year_end' IS NOT NULL" if dense
+                     else "dso.raw_data->>'MMWRWeek' IN ('52','53')")
+        return f" OR ({alias}.source_system='SRC_US_NNDSS' AND dso.dimension_key='all' AND {condition})"
+
     def nndss_cells(alias: str) -> str:
         if not nndss_labels:
             return ""
@@ -722,9 +744,7 @@ async def fetch_disease_series_records(
     )
 
     candidate_prefix = ""
-    if use_reviewed_mapping and (
-        disease_ids is None or len(disease_ids) >= _DENSE_REVIEWED_DISEASE_QUERY_THRESHOLD
-    ):
+    if dense_query:
         # Category identity and precedence depend on source/definition/code/
         # label, not the observation date. Resolve each distinct identity once
         # instead of repeating the same LATERAL lookup for every history row.
@@ -745,6 +765,7 @@ async def fetch_disease_series_records(
                        dso.dimension_key, dso.dimensions, dso.metadata,
                        jsonb_build_object(
                            {"'CurrentWeekFlag', dso.raw_data->>'CurrentWeekFlag', 'SourceValueRaw', dso.raw_data->>'SourceValueRaw'," if nndss_labels else ""}
+                           {f"'nndss_year_end', {year_end_cell}," if country_code == "US" else ""}
                            'PeriodStart', dso.raw_data::jsonb->>'PeriodStart',
                            'PeriodEnd', dso.raw_data::jsonb->>'PeriodEnd',
                            'Calendar', dso.raw_data::jsonb->>'Calendar',
@@ -763,7 +784,7 @@ async def fetch_disease_series_records(
                 WHERE export_series.country_code = :code
                   AND dso.geography_key = :geography_key
                   AND dso.suppressed IS FALSE
-                  AND (dso.value IS NOT NULL{nndss_cells("export_series")})
+                  AND (dso.value IS NOT NULL{nndss_cells("export_series")}{nndss_year_end_rows("export_series")})
                   AND dso.unit = export_series.unit
                   AND dso.quality_status <> 'rejected'
             ), export_identities AS MATERIALIZED (
@@ -878,6 +899,7 @@ async def fetch_disease_series_records(
                 {disease_id_expr} AS disease_id,
                 dso.value::double precision AS cases,
                 {"dso.raw_data->>'CurrentWeekFlag' AS current_week_flag, dso.raw_data->>'SourceValueRaw' AS source_value_raw," if nndss_labels else ""}
+                {f"{annual_column} AS nndss_year_end," if country_code == "US" else ""}
                 NULL::bigint AS deaths,
                 NULL::bigint AS recoveries,
                 {incidence_expr} AS incidence_rate,
@@ -952,7 +974,7 @@ async def fetch_disease_series_records(
               {source_filter}
               AND dso.geography_key = :geography_key
               AND dso.suppressed IS FALSE
-              AND (dso.value IS NOT NULL{nndss_cells("dss")} OR (
+              AND (dso.value IS NOT NULL{nndss_cells("dss")}{nndss_year_end_rows("dss", dense=dense_query)} OR (
                   dss.country_code = 'CO'
                   AND dso.raw_data::jsonb ->> 'MissingValueStatus' = 'source_missing'))
               AND dso.unit = dss.unit

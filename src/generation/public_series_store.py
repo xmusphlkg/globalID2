@@ -168,6 +168,8 @@ def build_public_series_row(
         "deaths": deaths,
         "incidence": incidence,
     }
+    if series.get("official_annual_cases"):
+        payload["official_annual_cases"] = series["official_annual_cases"]
     observed_cases = [value for value in cases if value is not None]
     observed_deaths = [value for value in deaths if value is not None]
     return {
@@ -181,6 +183,7 @@ def build_public_series_row(
         "data_layer": payload["data_layer"],
         "source_series_code": payload["source_series_code"],
         "point_count": width,
+        "official_annual_cases": series.get("official_annual_cases"),
         "total_cases": int(sum(observed_cases)),
         "total_deaths": int(sum(observed_deaths)),
         "period_start": period_starts[0],

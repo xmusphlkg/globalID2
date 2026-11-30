@@ -126,6 +126,7 @@ class ATMonthlyUpdater:
             "[gate] operator-authorized publication; retain source license status and exact reviewed categories",
         ]
         if summary.months_fetched == 0:
+            rows = [{**row, "SourceFreshness": "cache_fallback"} for row in rows]
             requested = ", ".join(f"{year:04d}-{month:02d}" for year, month in targets)
             latest = summary.latest_date.isoformat() if summary.latest_date else "unknown"
             script_logs.append(

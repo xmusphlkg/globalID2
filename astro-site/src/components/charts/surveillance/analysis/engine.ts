@@ -200,7 +200,7 @@ export function analyze(
       labelSuffix: "",
       unit,
       cadence: grain,
-      displayCadence: series.displayCadence,
+      displayCadence: config.aggregation === "annual" ? "annual" : series.displayCadence,
       measure: series.measure,
       panelId: series.id,
       points,
@@ -209,7 +209,10 @@ export function analyze(
         isAdditiveSeries(series) &&
         !["shape", "historical", "change"].includes(config.task) &&
         config.smoothing === 1,
-      provenance: series.provenance,
+      provenance: config.aggregation === "annual" && series.officialAnnualCases?.length
+        ? { ...series.provenance, sourceId: "SRC_US_NNDSS", label: "CDC NNDSS",
+            url: "https://data.cdc.gov/d/x9gk-5huc", policy: "official_year_end_cumulative" }
+        : series.provenance,
       events: series.events,
     };
     if (config.task === "seasonality") {

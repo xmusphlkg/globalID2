@@ -15,7 +15,7 @@ from src.services.ingestion.artifacts import read_artifact
 logger = get_logger(__name__)
 
 
-async def collect(writer, *, source, output_csv, force=False, fill_missing=False, incremental_cache_weeks=None):
+async def collect(writer, *, source, output_csv, force=False, fill_missing=False, incremental_cache_weeks=None, revision_cycle=None):
     crawler = JapanIDWRCrawler()
     try:
         path = Path(output_csv)
@@ -31,7 +31,7 @@ async def collect(writer, *, source, output_csv, force=False, fill_missing=False
         else:
             from src.services.ingestion.capture import capture_writer
             with capture_writer(writer):
-                urls, _, _ = await asyncio.to_thread(crawler._discover_weekly_csv_urls, existing_weeks=existing_weeks, force=force, fill_missing=fill_missing)
+                urls, _, _ = await asyncio.to_thread(crawler._discover_weekly_csv_urls, existing_weeks=existing_weeks, force=force, fill_missing=fill_missing, **({"revision_cycle": revision_cycle} if revision_cycle is not None else {}))
         if not urls and force and path.exists():
             # The source's force/no-new-URLs contract retains the existing
             # standardized snapshot. A force run with URLs replaces it.
@@ -54,7 +54,7 @@ async def collect(writer, *, source, output_csv, force=False, fill_missing=False
         crawler.session.close()
 
 
-def organize(artifacts, *, updater, source, output_csv, force=False, fill_missing=False, incremental_cache_weeks=None):
+def organize(artifacts, *, updater, source, output_csv, force=False, fill_missing=False, incremental_cache_weeks=None, revision_cycle=None):
     crawler = JapanIDWRCrawler()
     merged = {}
     cache_rows_skipped = 0
@@ -112,6 +112,7 @@ def organize(artifacts, *, updater, source, output_csv, force=False, fill_missin
                 row["SurveillanceType"] = _norm_text(row.get("SurveillanceType")) or default_surveillance
                 key = tuple(row.get(field, "") for field in ("Reporting Area", "Current MMWR Year", "MMWR WEEK", "Disease", "SurveillanceType"))
                 if all(key) and (key not in merged or priority < merged[key][0]):
+                    row["SourceFreshness"] = "cache_fallback" if artifact.kind == "standardized_cache" else "live"
                     merged[key] = (priority, row)
             # Drop the CSV reader and its decoded buffer before allocating the
             # normalized output. The merge map retains only its selected rows.

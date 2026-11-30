@@ -31,7 +31,11 @@ def context():
 
 async def test_commit_uses_frozen_curves_without_reading_observations(tmp_path, monkeypatch):
     watermark = datetime(2026, 11, 1, tzinfo=timezone.utc)
-    write_projection_snapshot(context(), tmp_path, {"JP": watermark})
+    sample = context()
+    annual = [{"year": 2025, "cases": 17, "as_of": "2026-01-03",
+               "start": "2024-12-29", "end_exclusive": "2026-01-04"}]
+    sample["country_exports"][0]["country_data"]["disease_series"]["D001"]["official_annual_cases"] = annual
+    write_projection_snapshot(sample, tmp_path, {"JP": watermark})
     manifest = load_projection_manifest(tmp_path)
     assert set(manifest["countries"]) == {"JP"}
     assert read_projection_country(tmp_path, manifest, "JP")["source_high_water"] == watermark.isoformat()
@@ -54,6 +58,7 @@ async def test_commit_uses_frozen_curves_without_reading_observations(tmp_path, 
     )
     raw_projection.assert_not_awaited()
     assert replace.await_args.args[2][0]["cases"] == [7]
+    assert replace.await_args.args[2][0]["official_annual_cases"] == annual
     assert replace.await_args.kwargs["source_high_water"] == watermark
     acknowledge.assert_awaited_once()
     assert acknowledge.await_args.args[1] == [7]

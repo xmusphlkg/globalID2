@@ -20,6 +20,9 @@ FIXTURE = Path(__file__).parents[1] / "fixtures/ingestion/BR/AIDABR25.dbc"
 @pytest.mark.parametrize("recover_from_history", [False, True])
 def test_br_monthly_source_and_observation_contract(tmp_path, monkeypatch, recover_from_history):
     monkeypatch.chdir(tmp_path)
+    # A content cache populated by a previous parameter or test cannot stand
+    # in for the deliberately failed parser in the recovery scenario.
+    monkeypatch.setattr("src.data.crawlers.br.DEFAULT_CACHE_DIR", tmp_path / "cache")
     output = tmp_path / "br.csv"
     # This deterministic DBF envelope uses an identity decompression double.
     # Both baseline and new parser still read the DBF records themselves.

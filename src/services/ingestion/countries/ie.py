@@ -29,16 +29,23 @@ from src.data.crawlers.ie_weekly_archive import (
 )
 from src.data.processors.ie_annual import DEFAULT_REVISION_YEARS
 from src.services.ingestion.artifacts import read_artifact
+from src.core.source_revision import revision_batch
 from src.services.ingestion.capture import capture_writer
 from src.services.ingestion.replay import offline_crawler_type
 
 
-def _annual_years(*, start_year, force, fill_missing, existing_years):
+def _annual_years(*, start_year, force, fill_missing, existing_years, revision_cycle=None):
     start = max(
         DEFAULT_ANNUAL_START_YEAR,
         min(int(start_year or DEFAULT_ANNUAL_START_YEAR), DEFAULT_ANNUAL_END_YEAR),
     )
     catalogue = set(range(start, DEFAULT_ANNUAL_END_YEAR + 1))
+    if revision_cycle is not None and not force:
+        recent = catalogue.intersection(DEFAULT_REVISION_YEARS)
+        older = sorted(catalogue - recent)
+        if older:
+            recent.add(older[revision_cycle % len(older)])
+        return recent
     if force:
         selected = catalogue
     elif fill_missing:
@@ -51,13 +58,20 @@ def _annual_years(*, start_year, force, fill_missing, existing_years):
 
 
 def _weekly_transport(
-    crawler, updater, *, force, fill_missing, existing_weeks, start_year
+    crawler, updater, *, force, fill_missing, existing_weeks, start_year, revision_cycle=None
 ):
     contract = crawler.fetch_service_contract()
     crawler.fetch_disease_catalog()
     earliest, latest = crawler.fetch_source_bounds()
     start = max(int(start_year or updater.full_history_start_year), 2021)
-    if force or fill_missing:
+    if revision_cycle is not None and not force:
+        first = IEWeek.from_parts(start, 1) if start > earliest.year else earliest
+        all_weeks = iter_iso_weeks(first, latest)
+        periods = all_weeks[-updater.refresh_recent_weeks:]
+        older = all_weeks[:-updater.refresh_recent_weeks]
+        if older:
+            periods = [older[revision_cycle % len(older)], *periods]
+    elif force or fill_missing:
         first = IEWeek.from_parts(start, 1) if start > earliest.year else earliest
         periods = iter_iso_weeks(first, latest)
         if not force:
@@ -105,6 +119,7 @@ def _weekly_transport(
             if not features:
                 raise ValueError("HPSC pagination did not advance")
             offset += len(features)
+    return sorted((p.year, p.week) for p in periods)
 
 
 async def collect(
@@ -117,6 +132,7 @@ async def collect(
     start_year=None,
     existing_weeks=None,
     existing_years=None,
+    revision_cycle=None,
 ):
     if updater.public_release_enabled:
         from src.core.country_library import get_country_bootstrap_config
@@ -130,21 +146,12 @@ async def collect(
             source_url=updater.output_csv.resolve().as_uri(),
             kind="prior_csv",
         )
-    # Persist planning metadata independently of any source business rows.
-    await writer.write(
-        json.dumps(
-            {
-                "source": source,
-                "start_year": start_year,
-                "force": force,
-                "fill_missing": fill_missing,
-            }
-        ).encode(),
-        source_url=None,
-        kind="collection_plan",
-    )
+    # Persist the selected periods so collection and offline parsing use the
+    # same catalogue and cannot independently advance the scheduled rotation.
+    selected_periods = None
 
     def download():
+        nonlocal selected_periods
         crawler = updater.crawler_type(save_raw=False)
         try:
             if source == "hpsc_annual":
@@ -152,8 +159,9 @@ async def collect(
                     start_year=start_year,
                     force=force,
                     fill_missing=fill_missing,
-                    existing_years=existing_years,
+                    existing_years=existing_years, revision_cycle=revision_cycle,
                 )
+                selected_periods = sorted(years)
                 for report in crawler.discover_reports():
                     if set(report.years).intersection(years):
                         crawler.fetch_report(report)
@@ -171,27 +179,33 @@ async def collect(
                     if r.year >= start and (r.year, r.week) <= DEFAULT_ARCHIVE_END
                 )
                 selected = {(r.year, r.week) for r in catalogue}
-                if fill_missing and not force:
+                if revision_cycle is not None and not force:
+                    selected = set(revision_batch(sorted(selected, reverse=True), 4, revision_cycle))
+                elif fill_missing and not force:
                     selected -= (
                         set(existing_weeks or ()) | updater._existing_source_periods()
                     )
+                selected_periods = sorted(selected)
                 for report in catalogue:
                     if (report.year, report.week) in selected:
                         crawler._fetch_pdf(report)
             else:
-                _weekly_transport(
+                selected_periods = _weekly_transport(
                     crawler,
                     updater,
                     force=force,
                     fill_missing=fill_missing,
                     existing_weeks=existing_weeks,
-                    start_year=start_year,
+                    start_year=start_year, revision_cycle=revision_cycle,
                 )
         finally:
             crawler.session.close()
 
     with capture_writer(writer):
         await asyncio.to_thread(download)
+    plan = {"source": source, "start_year": start_year, "force": force, "fill_missing": fill_missing,
+            "selected_periods": selected_periods}
+    await writer.write(json.dumps(plan).encode(), source_url=None, kind="collection_plan")
     return writer.artifacts
 
 
@@ -205,11 +219,17 @@ def organize(
     start_year=None,
     existing_weeks=None,
     existing_years=None,
+    revision_cycle=None,
 ):
     clone = copy.copy(updater)
     clone.crawler_type = offline_crawler_type(updater.crawler_type, artifacts)
     original_csv = updater.output_csv
+    plan = next((a for a in artifacts if a.kind == "collection_plan"), None)
     options = {"force": force, "fill_missing": fill_missing, "start_year": start_year}
+    if plan is not None:
+        periods = json.loads(read_artifact(plan)).get("selected_periods")
+        if periods is not None:
+            options["selected_periods"] = periods
     if source == "hpsc_annual":
         options["existing_years"] = existing_years
     else:
@@ -241,7 +261,8 @@ async def run_pipeline(
     from src.services.ingestion.runner import run_surveillance
 
     existing_weeks = existing_years = None
-    if fill_missing and not force:
+    revision_cycle = (task.input_data or {}).get("source_revision_cycle")
+    if fill_missing and not force and revision_cycle is None:
         async with get_database() as db:
             if source == "hpsc_annual":
                 existing_years = await updater.get_db_years(db)
@@ -271,5 +292,6 @@ async def run_pipeline(
             "start_year": start_year,
             "existing_weeks": existing_weeks,
             "existing_years": existing_years,
+            "revision_cycle": revision_cycle,
         },
     )

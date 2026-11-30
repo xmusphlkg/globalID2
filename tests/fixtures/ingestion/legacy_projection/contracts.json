@@ -614,30 +614,7 @@
         "Frequency": "annual"
       }
     ],
-    "incremental_expected": [
-      {
-        "time": "2025-01-04T12:00:00+00:00",
-        "disease_id": 9001,
-        "country_id": 101,
-        "cases": 0,
-        "deaths": null
-      },
-      {
-        "time": "2025-01-11T12:00:00+00:00",
-        "disease_id": 9004,
-        "country_id": 101,
-        "cases": 8,
-        "deaths": null
-      },
-      {
-        "time": "2023-12-31T12:00:00+00:00",
-        "disease_id": 9004,
-        "country_id": 101,
-        "cases": 12,
-        "deaths": null
-      }
-    ],
-    "force_expected": [
+    "expected": [
       {
         "time": "2025-01-03T12:00:00+00:00",
         "disease_id": 9004,
@@ -668,6 +645,13 @@
       }
     ],
     "revised_expected": [
+      {
+        "time": "2025-01-03T12:00:00+00:00",
+        "disease_id": 9004,
+        "country_id": 101,
+        "cases": 7,
+        "deaths": null
+      },
       {
         "time": "2025-01-04T12:00:00+00:00",
         "disease_id": 9001,
@@ -722,15 +706,6 @@
       "cases": 2,
       "deaths": null
     },
-    {
-      "time": "2025-03-30T00:00:00+00:00",
-      "disease_id": 7001,
-      "country_id": 301,
-      "cases": 0,
-      "deaths": null
-    }
-  ],
-  "jp_incremental_expected": [
     {
       "time": "2025-03-30T00:00:00+00:00",
       "disease_id": 7001,

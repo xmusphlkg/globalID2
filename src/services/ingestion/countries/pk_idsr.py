@@ -12,6 +12,7 @@ from src.data.crawlers.pk_idsr import (
     DEFAULT_SCOPE, HISTORY_START_YEAR, INDEX_URL, PakistanIDSRContractError,
     PakistanNIHIDSRCrawler, discover_reports, parse_report_pdf,
 )
+from src.core.source_revision import revision_batch
 from src.services.ingestion.artifacts import read_artifact
 
 
@@ -29,9 +30,9 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR
                            metadata={"endpoint": "index", "retrieved_at": datetime.now(timezone.utc).isoformat()})
         targets = discover_reports(response.content, start_year=start_year, end_year=end_year,
                                    weeks=weeks, max_reports=None)
-        selected = targets if max_reports is None else targets[:int(max_reports)]
         if max_reports is not None and not 1 <= int(max_reports) <= 260:
             raise PakistanIDSRContractError("max_reports must be between 1 and 260")
+        selected = revision_batch(targets, max_reports, options.get("revision_cycle"))
         if not selected:
             raise PakistanIDSRContractError("No official IDSR reports in requested source-year/week window")
         for report in selected:
@@ -50,7 +51,7 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR
         plan = {"targets": targets, "selected": selected, "manifest": manifest,
                 "failed_downloads": failures, "requested_start_year": int(start_year),
                 "requested_end_year": end_year, "requested_weeks": None if weeks is None else sorted(set(map(int, weeks))),
-                "max_reports": max_reports, "discovery_url": INDEX_URL,
+                "max_reports": max_reports, "revision_cycle": options.get("revision_cycle"), "discovery_url": INDEX_URL,
                 "omitted_by_limit": len(targets) - len(selected)}
         await writer.write(json.dumps(plan, sort_keys=True).encode(), source_url=INDEX_URL,
                            kind="archive_json", metadata={"endpoint": "plan"})
@@ -101,7 +102,7 @@ def organize(artifacts, *, updater, source=DEFAULT_SCOPE, **options):
     plan = json.loads(read_artifact(plans[0]))
     expected = discover_reports(read_artifact(indices[0]), start_year=plan["requested_start_year"],
         end_year=plan["requested_end_year"], weeks=plan["requested_weeks"], max_reports=None)
-    selected = expected if plan["max_reports"] is None else expected[:int(plan["max_reports"])]
+    selected = revision_batch(expected, plan["max_reports"], plan.get("revision_cycle"))
     if expected != plan["targets"] or selected != plan["selected"]:
         raise PakistanIDSRContractError("Captured plan differs from official discovery evidence")
     by_url = {report["pdf_url"]: report for report in selected}

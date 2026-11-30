@@ -38,7 +38,9 @@ def organize(artifacts, *, updater, source, months=None, output_csv, force=False
     for artifact in artifacts:
         raw = read_artifact(artifact)
         if artifact.kind == "prior_csv":
-            rows = updater.parse_source_csv(raw)
+            for row in updater.parse_source_csv(raw):
+                merged.setdefault((row["Date"], category_code(row)), {**row, "SourceFreshness": "cache_fallback"})
+            continue
         elif artifact.kind == "ages_csv":
             meta = artifact.metadata_
             issue = AGESIssue(meta["detail_url"], artifact.source_url, date.fromisoformat(meta["report_month"]), datetime.fromisoformat(meta["retrieved_at"]))

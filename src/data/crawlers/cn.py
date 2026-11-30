@@ -128,7 +128,7 @@ class ChinaCDCCrawler(BaseCrawler):
         
         if source in ("cdc_weekly", "all"):
             try:
-                cdc_results = self.crawl_cdc_weekly()
+                cdc_results = self.crawl_cdc_weekly(**({"revision_cycle": kwargs["revision_cycle"]} if kwargs.get("revision_cycle") is not None else {}))
                 results.extend(cdc_results)
                 logger.info(f"[CN-CDC] CDC Weekly index | found={len(cdc_results)}")
             except Exception as e:
@@ -375,7 +375,7 @@ class ChinaCDCCrawler(BaseCrawler):
         
         return new_results
     
-    def crawl_cdc_weekly(self) -> List[CrawlerResult]:
+    def crawl_cdc_weekly(self, *, revision_cycle=None) -> List[CrawlerResult]:
         """Fetch China CDC Weekly index."""
         publication_year = datetime.now().year
         results: List[CrawlerResult] = []
@@ -384,14 +384,27 @@ class ChinaCDCCrawler(BaseCrawler):
         # The journal homepage only contains the current issue. Its official
         # volume endpoint contains every article in the year, including the
         # monthly notifiable-disease reports needed by incremental updates.
-        for year in (publication_year, publication_year - 1):
+        years = [publication_year, publication_year - 1]
+        old_volumes = range(2019, publication_year - 1)  # volume 1 was published in 2019
+        if revision_cycle is not None and old_volumes:
+            archive_pass, index = divmod(revision_cycle, len(old_volumes))
+            years.append(old_volumes[index])
+        for year in years:
             volume = year - 2018
             try:
                 response = self.post(
                     urljoin(self.CDC_WEEKLY_URL, self.CDC_WEEKLY_VOLUME_API),
                     data={"year": str(year), "volume": str(volume)},
                 )
-                results.extend(self.parse_cdc_weekly_volume(response.json()))
+                volume_reports = self.parse_cdc_weekly_volume(response.json())
+                if year < publication_year - 1 and volume_reports:
+                    # Recheck two reports from this volume on each visit. The
+                    # listing discovers newly linked or renamed originals too.
+                    ordered = sorted(volume_reports, key=lambda item: (item.date, item.url))
+                    for offset in range(min(2, len(ordered))):
+                        index = (2 * archive_pass + offset) % len(ordered)
+                        ordered[index].metadata["historical_recheck"] = True
+                results.extend(volume_reports)
             except Exception as exc:
                 api_errors.append(exc)
                 logger.warning(

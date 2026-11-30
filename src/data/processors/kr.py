@@ -17,6 +17,7 @@ from typing import Dict, List, Optional, Set, Tuple
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.services.ingestion.snapshot_merge import merge_snapshot_rows
 from src.core import get_logger
 from src.data.processors.mapping_lookup import (
     load_country_mapping_dict,
@@ -254,26 +255,20 @@ class KRMonthlyUpdater:
                 logs.append(f"[cache] rejected previous CSV snapshot: {exc}")
                 prior_candidate = []
 
-        candidates: List[Tuple[str, List[Dict[str, str]], int]] = []
-        if live_rows:
-            candidates.append(("live fetch", live_rows, 1))
-        if prior_candidate:
-            candidates.append(("previous CSV snapshot", prior_candidate, 0))
-
-        if not candidates:
+        rows, audit = merge_snapshot_rows(live_rows, prior_candidate)
+        if not rows:
             if live_error is not None:
                 raise live_error
             raise RuntimeError("KR crawler produced no usable rows")
-
-        selected_label, rows, _ = max(candidates, key=lambda item: (len(item[1]), item[2]))
-        if selected_label != "live fetch":
-            logs.append(f"[recovery] using {selected_label} with {len(rows)} rows")
+        if not live_rows:
+            logs.append(f"[recovery] using previous CSV snapshot with {len(rows)} rows")
 
         return KRUpdateFetchResult(
             rows=rows,
             source_latest_date=self._latest_row_date(rows),
             source_csv=self.output_csv,
             script_logs=logs,
+            source_audit=[audit],
         )
 
     def _load_rows(self, csv_path: Path) -> List[Dict[str, str]]:
@@ -475,11 +470,15 @@ class KRMonthlyUpdater:
                     "data_source": bucket["data_source"],
                     "metadata": json.dumps(metadata_obj, ensure_ascii=False),
                     "raw_data": json.dumps(bucket["raw_rows"], ensure_ascii=False),
+                    "allow_overwrite": all(
+                        row.get("SourceFreshness") != "cache_fallback" for row in bucket["raw_rows"]
+                    ),
                 }
             )
 
+        imported = 0
         if upsert_rows:
-            await db.execute(
+            result = await db.execute(
                 text(
                     """
                     INSERT INTO disease_records (
@@ -497,12 +496,13 @@ class KRMonthlyUpdater:
                         data_source = EXCLUDED.data_source,
                         metadata = EXCLUDED.metadata,
                         raw_data = EXCLUDED.raw_data
+                    WHERE :allow_overwrite
                     """
                 ),
                 upsert_rows,
             )
 
-        imported = len(upsert_rows)
+            imported = result.rowcount if result.rowcount >= 0 else len(upsert_rows)
         logger.info(
             "KR monthly import complete: upserted {} rows, skipped_unmapped {}",
             imported,

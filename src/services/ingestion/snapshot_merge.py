@@ -38,8 +38,10 @@ def merge_snapshot_rows(live, prior, *, dimensions=()):
         "live_rows": len(current), "prior_rows": len(old),
         "overwritten_cached_keys": replaced, "retained_cached_keys": retained,
     }
-    if not live:
-        return prior, audit
     if not prior:
         return live, audit
-    return list({**old, **current}.values()), audit
+    merged = {
+        key: {**row, "SourceFreshness": "cache_fallback"} for key, row in old.items()
+    }
+    merged.update(current)
+    return list(merged.values()), audit

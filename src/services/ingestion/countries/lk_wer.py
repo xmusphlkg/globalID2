@@ -14,6 +14,7 @@ from src.data.crawlers.lk_wer import (
     official_url, wayback_url, WAYBACK_CDX_URL, discover_wayback_reports, parse_report_pdf,
 )
 from src.data.processors.lk_wer import SriLankaWERUpdater
+from src.core.source_revision import revision_batch
 from src.services.ingestion.artifacts import read_artifact
 
 
@@ -54,7 +55,7 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR
             except SriLankaWERContractError as exc:
                 failures.append({"url": url, "stage": "index_contract", "error": str(exc)})
         targets = sorted(reports.values(), key=lambda item: item["pdf_url"])
-        selected = targets[:int(max_reports)]
+        selected = revision_batch(targets, max_reports, options.get("revision_cycle"))
         for report in selected:
             try:
                 response = await asyncio.to_thread(crawler.get, report["pdf_url"])
