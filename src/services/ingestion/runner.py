@@ -54,6 +54,9 @@ async def run_surveillance(service, *, task, updater, connector, source, force, 
         if await task_manager.is_cancel_requested(task.task_uuid):
             raise TaskCancelledError("Cancellation requested by user")
 
+    # Keep a count available for the failure audit even when a connector
+    # raises before returning its artifact list.
+    artifacts = []
     try:
         await stages.transition("collect")
         await cancelled()
@@ -96,4 +99,22 @@ async def run_surveillance(service, *, task, updater, connector, source, force, 
         return CrawlResult(imported, int(process), imported, run_id)
     except BaseException as exc:
         await stages.finish(error=str(exc) or type(exc).__name__)
+        try:
+            await service._finish_crawl_run(
+                run_id,
+                new_reports=len(getattr(writer, "artifacts", artifacts)),
+                processed=0,
+                records=0,
+                status=(
+                    "cancelled"
+                    if isinstance(exc, (asyncio.CancelledError, KeyboardInterrupt, TaskCancelledError))
+                    else "failed"
+                ),
+                error=str(exc) or type(exc).__name__,
+            )
+        except Exception:
+            # Preserve the original pipeline error.  The crawl service logs
+            # persistence failures, and stale-run recovery remains able to
+            # reconcile the audit when the database is temporarily down.
+            pass
         raise

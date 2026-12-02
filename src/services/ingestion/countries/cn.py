@@ -109,23 +109,86 @@ async def run(service, *, task, source, force, process, fill_missing):
         run_id = audit.id
     try:
         await stages.transition("collect")
-        artifacts, failed = await collect(
+        artifacts, collect_failed = await collect(
             writer, crawler=crawler, source=source, force=force, fill_missing=fill_missing,
             revision_cycle=(task.input_data or {}).get("source_revision_cycle"),
         )
-        await stages.finish(metrics={"artifact_count": len(artifacts), "failed_reports": failed,
+        await stages.finish(metrics={"artifact_count": len(artifacts), "failed_reports": collect_failed,
                                      "blocked_reports": sum(a.kind == "blocked_html_report" for a in writer.artifacts)})
         await stages.transition("organize")
-        reports, failed = await organize(artifacts, processor=processor)
-        await stages.finish(metrics={"reports": len(reports), "failed_reports": failed})
+        reports, organize_failed = await organize(artifacts, processor=processor)
+        source_failures = collect_failed + organize_failed
+        await stages.finish(metrics={
+            "reports": len(reports),
+            "failed_reports": organize_failed,
+            "source_audit": {
+                "status": "partial" if source_failures else "validated",
+                "coverage_complete": not source_failures,
+                "failed_reports": source_failures,
+            },
+        })
         await stages.transition("store")
-        stored, records, failed = (await ChinaReportCommitStrategy().commit_reports(reports, processor=processor, task_uuid=task.task_uuid)) if process else (0, 0, 0)
-        await stages.finish(metrics={"reports": stored, "rows": records, "failed_reports": failed})
-        await service._finish_crawl_run(run_id, new_reports=len(artifacts), processed=stored, records=records)
+        stored, records, store_failed = (
+            await ChinaReportCommitStrategy().commit_reports(
+                reports, processor=processor, task_uuid=task.task_uuid,
+            )
+            if process else (0, 0, 0)
+        )
+        failed_reports = collect_failed + organize_failed + store_failed
+        partial = failed_reports > 0
+        await stages.finish(metrics={
+            "reports": stored,
+            "rows": records,
+            "failed_reports": store_failed,
+            "partial": partial,
+            "failure_totals": {
+                "collect": collect_failed,
+                "organize": organize_failed,
+                "store": store_failed,
+                "total": failed_reports,
+            },
+        })
+        await service._finish_crawl_run(
+            run_id,
+            new_reports=len(artifacts),
+            processed=stored,
+            records=records,
+            status="partial" if partial else "completed",
+            error=(
+                f"China CDC collection partially completed: {failed_reports} report(s) failed"
+                if partial else None
+            ),
+        )
         await task_manager.update_task_progress(task.task_uuid, 100)
-        return CrawlResult(len(artifacts), stored, records, run_id)
+        return CrawlResult(
+            len(artifacts), stored, records, run_id,
+            failed_reports=failed_reports,
+            partial=partial,
+        )
     except BaseException as exc:
         await stages.finish(error=str(exc) or type(exc).__name__)
+        # Keep the durable crawl audit in sync when a stage aborts before the
+        # normal success path can finalize it.  Without this, a source outage
+        # or an all-report parse failure leaves the run permanently ``running``
+        # until a separate stale-run reconciler happens to find it.
+        try:
+            await service._finish_crawl_run(
+                run_id,
+                new_reports=0,
+                processed=0,
+                records=0,
+                status=(
+                    "cancelled"
+                    if isinstance(exc, (asyncio.CancelledError, KeyboardInterrupt, TaskCancelledError))
+                    else "failed"
+                ),
+                error=str(exc) or type(exc).__name__,
+            )
+        except Exception:
+            # Preserve the original stage exception.  _finish_crawl_run logs
+            # its own persistence failures, and recovery can reconcile a run
+            # if the database is unavailable during this best-effort update.
+            pass
         raise
     finally:
         crawler.session.close()

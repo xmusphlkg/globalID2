@@ -913,12 +913,12 @@ class SeriesObservationStore:
                     "Disease source-series registry restored in ingestion transaction | country={} series={}",
                     country_code, sorted(restored),
                 )
-        observations = [
+        resolved_observations = [
             row for row in built.observations if row["series_code"] in available_codes
         ]
-        skipped_registry = len(built.observations) - len(observations)
+        skipped_registry = len(built.observations) - len(resolved_observations)
         observations = await self._exclude_superseded_files(
-            db, observations, authoritative_window=authoritative_window_start is not None,
+            db, resolved_observations, authoritative_window=authoritative_window_start is not None,
         )
         history = (
             await self._load_recent_history(
@@ -934,6 +934,7 @@ class SeriesObservationStore:
             observations,
             country_code=country_code,
             source_row_count=len(rows),
+            resolved_observation_count=len(resolved_observations),
             existing_observations=history,
             skipped_unmatched=built.skipped_unmatched,
             skipped_ambiguous=built.skipped_ambiguous,
@@ -1686,6 +1687,7 @@ class SeriesObservationStore:
         *,
         country_code: str,
         source_row_count: int | None = None,
+        resolved_observation_count: int | None = None,
         existing_observations: Iterable[Mapping[str, Any]] = (),
         skipped_unmatched: int = 0,
         skipped_ambiguous: int = 0,
@@ -1707,7 +1709,11 @@ class SeriesObservationStore:
         if active_policy.mode != "off":
             issues.extend(
                 _mapping_coverage_issues(
-                    observation_count=len(incoming),
+                    observation_count=(
+                        len(incoming)
+                        if resolved_observation_count is None
+                        else int(resolved_observation_count)
+                    ),
                     source_row_count=(
                         len(incoming)
                         if source_row_count is None

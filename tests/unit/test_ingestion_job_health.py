@@ -56,6 +56,27 @@ async def test_only_current_attempt_completed_organize_audit_is_projected(sessio
     assert result == {"recovered": "validated"}
 
 
+async def test_partial_store_is_projected_when_legacy_organize_has_no_audit(sessions):
+    """A store failure remains visible for attempts without source-audit metadata."""
+
+    async with sessions() as db:
+        db.add_all([
+            stage("legacy-store", 1, "completed", name="organize"),
+            RunStage(
+                task_uuid="legacy-store",
+                stage="store",
+                attempt=1,
+                status="completed",
+                started_at=datetime.now(timezone.utc),
+                metrics={"partial": True},
+            ),
+        ])
+        await db.commit()
+        result = await latest_source_audit_statuses(db, ["legacy-store"])
+
+    assert result == {"legacy-store": "partial"}
+
+
 @pytest.mark.parametrize("audit_status,expected", [
     ("partial", "partial"),
     ("partial_year", "partial"),

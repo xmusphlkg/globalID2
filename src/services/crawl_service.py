@@ -45,6 +45,12 @@ class CrawlResult:
     processed_reports: int
     total_records: int
     crawl_run_id: Optional[int]
+    # A connector may retain valid reports while some reports fail to collect,
+    # parse, or commit.  Keep that distinction in the result instead of making
+    # callers infer it from stage logs.  Defaults preserve the contract for
+    # older connectors and test doubles that still return four fields.
+    failed_reports: int = 0
+    partial: bool = False
 
 
 @dataclass(frozen=True)
@@ -1797,20 +1803,29 @@ class CrawlService:
         records: int,
         status: str = "completed",
         error: Optional[str] = None,
-    ) -> None:
+    ) -> bool:
+        """Finalize a crawl audit exactly once.
+
+        A stage can finish successfully and then fail while reporting task
+        progress.  Terminal audit rows must remain immutable in that case, so
+        only a row that is still ``running`` may be finalized.
+        """
         if run_id is None:
-            return
+            return False
         try:
             async with get_database() as db:
                 run = await db.get(CrawlRun, run_id)
-                if run:
-                    run.status = status
-                    run.finished_at = datetime.now(timezone.utc)
-                    run.new_reports = new_reports
-                    run.processed_reports = processed
-                    run.total_records = records
-                    if error:
-                        run.error_message = error
-                    await db.commit()
+                if run is None or run.status != "running":
+                    return False
+                run.status = status
+                run.finished_at = datetime.now(timezone.utc)
+                run.new_reports = new_reports
+                run.processed_reports = processed
+                run.total_records = records
+                if error:
+                    run.error_message = error
+                await db.commit()
+                return True
         except Exception as e:
             logger.warning(f"Could not update CrawlRun {run_id}: {e}")
+            return False

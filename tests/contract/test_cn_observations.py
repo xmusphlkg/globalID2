@@ -19,6 +19,155 @@ import json
 FIXTURES = Path(__file__).parents[1] / "fixtures/ingestion/CN"
 
 
+async def test_cn_run_exposes_partial_failures_without_claiming_complete(
+    monkeypatch,
+):
+    """A valid report remains committed while failed reports stay visible."""
+
+    class FakeStages:
+        def __init__(self):
+            self.attempt = 1
+            self.metrics = {}
+
+        async def transition(self, _stage):
+            return None
+
+        async def finish(self, *, metrics=None, error=None):
+            if metrics:
+                self.metrics.update(metrics)
+            if error:
+                self.metrics["error"] = error
+
+    stages = FakeStages()
+    monkeypatch.setattr(cn.StageRun, "start", AsyncMock(return_value=stages))
+    monkeypatch.setattr(cn, "ArtifactWriter", lambda *_args, **_kwargs: SimpleNamespace(
+        task_uuid="cn-partial", attempt=1, artifacts=[], directory=Path("data/raw/cn")
+    ))
+    monkeypatch.setattr(cn, "ChinaCDCCrawler", lambda: SimpleNamespace(
+        session=SimpleNamespace(close=lambda: None)
+    ))
+    monkeypatch.setattr(cn, "DataProcessor", lambda **_kwargs: SimpleNamespace())
+    monkeypatch.setattr(
+        cn,
+        "collect",
+        AsyncMock(return_value=([SimpleNamespace(kind="html_report")], 2)),
+    )
+    monkeypatch.setattr(
+        cn,
+        "organize",
+        AsyncMock(return_value=([("report", [1, 2, 3])], 1)),
+    )
+    monkeypatch.setattr(
+        cn.ChinaReportCommitStrategy,
+        "commit_reports",
+        AsyncMock(return_value=(1, 3, 1)),
+    )
+    monkeypatch.setattr(cn.task_manager, "update_task_progress", AsyncMock())
+
+    class FakeDatabase:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def add(self, row):
+            row.id = 42
+
+        async def flush(self):
+            return None
+
+    monkeypatch.setattr(cn, "get_db", FakeDatabase)
+    finish_run = AsyncMock()
+    service = SimpleNamespace(_finish_crawl_run=finish_run)
+    task = SimpleNamespace(task_uuid="cn-partial", input_data={})
+
+    result = await cn.run(
+        service,
+        task=task,
+        source="all",
+        force=False,
+        process=True,
+        fill_missing=False,
+    )
+
+    assert result.failed_reports == 4
+    assert result.partial is True
+    finish_run.assert_awaited_once_with(
+        42,
+        new_reports=1,
+        processed=1,
+        records=3,
+        status="partial",
+        error="China CDC collection partially completed: 4 report(s) failed",
+    )
+    assert stages.metrics["partial"] is True
+    assert stages.metrics["failure_totals"] == {
+        "collect": 2,
+        "organize": 1,
+        "store": 1,
+        "total": 4,
+    }
+
+
+async def test_cn_run_finalizes_crawl_audit_when_collection_aborts(monkeypatch):
+    class FakeStages:
+        attempt = 1
+
+        async def transition(self, _stage):
+            return None
+
+        async def finish(self, *, metrics=None, error=None):
+            self.error = error
+
+    stages = FakeStages()
+    monkeypatch.setattr(cn.StageRun, "start", AsyncMock(return_value=stages))
+    monkeypatch.setattr(cn, "ArtifactWriter", lambda *_args, **_kwargs: SimpleNamespace(
+        task_uuid="cn-failed", attempt=1, artifacts=[], directory=Path("data/raw/cn")
+    ))
+    monkeypatch.setattr(cn, "ChinaCDCCrawler", lambda: SimpleNamespace(
+        session=SimpleNamespace(close=lambda: None)
+    ))
+    monkeypatch.setattr(cn, "DataProcessor", lambda **_kwargs: SimpleNamespace())
+    monkeypatch.setattr(cn, "collect", AsyncMock(side_effect=RuntimeError("source unavailable")))
+
+    class FakeDatabase:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        def add(self, row):
+            row.id = 43
+
+        async def flush(self):
+            return None
+
+    monkeypatch.setattr(cn, "get_db", FakeDatabase)
+    finish_run = AsyncMock()
+    service = SimpleNamespace(_finish_crawl_run=finish_run)
+
+    with pytest.raises(RuntimeError, match="source unavailable"):
+        await cn.run(
+            service,
+            task=SimpleNamespace(task_uuid="cn-failed", input_data={}),
+            source="all",
+            force=False,
+            process=True,
+            fill_missing=False,
+        )
+
+    finish_run.assert_awaited_once_with(
+        43,
+        new_reports=0,
+        processed=0,
+        records=0,
+        status="failed",
+        error="source unavailable",
+    )
+
+
 async def test_cn_offline_source_observations_preserve_zero_and_missing(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     from src.data.processors import cn as processor_module

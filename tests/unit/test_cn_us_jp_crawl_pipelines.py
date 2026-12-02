@@ -86,7 +86,8 @@ async def test_failure_retains_all_three_stages_without_dirty(db, stage, error):
         assert len(rows) == 3
         assert next(row for row in rows if row.stage == stage).status == "failed"
         assert not list((await session.execute(select(PublishDirty))).scalars())
-    params["service"]._finish_crawl_run.assert_not_awaited()
+    params["service"]._finish_crawl_run.assert_awaited_once()
+    assert params["service"]._finish_crawl_run.await_args.kwargs["status"] == "failed"
 
 
 async def test_process_disabled_collects_artifacts_without_formal_import(db):
@@ -110,3 +111,5 @@ async def test_operator_cancellation_stops_before_source_access(db, monkeypatch)
     async with db() as session:
         assert not list((await session.execute(select(SourceArtifact))).scalars())
         assert not list((await session.execute(select(PublishDirty))).scalars())
+    params["service"]._finish_crawl_run.assert_awaited_once()
+    assert params["service"]._finish_crawl_run.await_args.kwargs["status"] == "cancelled"

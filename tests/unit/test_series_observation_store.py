@@ -1673,3 +1673,89 @@ def test_registered_explicit_null_status_survives_without_creating_blank_facts(v
     assert built.observations[0]["metadata"].get("missing_value_reason") == (
         "source_unreadable" if status == "source_unreadable" else None)
     assert built.observations[0]["raw_data"]["MissingValueStatus"] == status
+
+
+@pytest.mark.asyncio
+async def test_save_rows_allows_all_superseded_cache_fallback_batch_under_required_coverage() -> None:
+    store = SeriesObservationStore()
+    row = {
+        "Date": "2024-12-31",
+        "RawDiseaseLabel": "HIV diagnoses among persons aged 13 years and older",
+        "Cases": "38434",
+        "SourceFreshness": "cache_fallback",
+    }
+    built = store.build_observations([row], "US", source_id="SRC_US_NHSS")
+    assert len(built.observations) == 1
+    obs = built.observations[0]
+    existing_identity = (
+        obs["time"],
+        obs["series_code"],
+        obs["geography_key"],
+        obs["dimension_key"],
+        None,
+    )
+
+    class Result:
+        def __init__(self, values):
+            self.values = values
+
+        def scalars(self):
+            return self
+
+        def __iter__(self):
+            return iter(self.values)
+
+        def all(self):
+            return self.values
+
+    writes = []
+
+    class FakeDB:
+        def __init__(self):
+            self.select_calls = 0
+
+        async def execute(self, statement, *params):
+            if getattr(statement, "is_select", False):
+                self.select_calls += 1
+                if self.select_calls == 1:
+                    return Result([obs["series_code"]])
+                return Result([existing_identity])
+            writes.append(statement)
+            return Result([])
+
+    policy = SeriesObservationQualityPolicy(
+        mode="quarantine", registry_coverage="required"
+    )
+    result = await store.save_rows(
+        FakeDB(),
+        [row],
+        "US",
+        source_id="SRC_US_NHSS",
+        quality_policy=policy,
+    )
+
+    assert result.upserted == 0
+    assert result.publication_changes == ()
+    assert result.quality_report.issues == ()
+    assert writes == []
+
+
+def test_required_registry_coverage_still_fails_when_unmatched_rows_accompany_superseded_rows() -> None:
+    policy = SeriesObservationQualityPolicy(
+        mode="quarantine", registry_coverage="required"
+    )
+    report = SeriesObservationStore.assess_quality(
+        [],
+        country_code="JP",
+        source_row_count=2,
+        resolved_observation_count=1,
+        skipped_unmatched=1,
+        policy=policy,
+    )
+
+    assert any(
+        issue.code == "required_registry_coverage_incomplete"
+        for issue in report.issues
+    )
+    with pytest.raises(SeriesObservationQuarantinedError):
+        SeriesObservationStore.enforce_quality(report, policy)

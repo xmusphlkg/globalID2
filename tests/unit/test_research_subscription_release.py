@@ -86,6 +86,7 @@ def test_independent_digest_requires_current_pointer_and_active_public_route():
             super().__init__(body)
             self.headers = headers or {}
     def opener(request, timeout):
+        assert request.get_header('User-agent') == 'GIDS-Research-Publication/1.0'
         if request.full_url.endswith('/current.json'):
             return Reply({'release_id': identity['release_id'], 'papers': {'papers_generation_sha256': 'a' * 64}})
         return Reply({}, {'X-GIDS-Research-Release': identity['release_id']})

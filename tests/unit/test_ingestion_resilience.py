@@ -400,6 +400,48 @@ async def test_failed_pipeline_finalizes_its_current_crawl_audit_row(monkeypatch
 
 
 @pytest.mark.asyncio
+async def test_crawl_audit_finalization_does_not_overwrite_terminal_run(monkeypatch):
+    run = SimpleNamespace(
+        id=43,
+        status="completed",
+        finished_at=datetime.now(timezone.utc),
+        new_reports=3,
+        processed_reports=1,
+        total_records=12,
+        error_message=None,
+    )
+
+    class Database:
+        commits = 0
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def get(self, _model, _run_id):
+            return run
+
+        async def commit(self):
+            self.commits += 1
+
+    database = Database()
+    monkeypatch.setattr(crawl_module, "get_database", lambda: database)
+
+    finalized = await CrawlService()._finish_crawl_run(
+        43, new_reports=0, processed=0, records=0,
+        status="failed", error="progress reporting failed",
+    )
+
+    assert finalized is False
+    assert database.commits == 0
+    assert run.status == "completed"
+    assert run.new_reports == 3
+    assert run.total_records == 12
+
+
+@pytest.mark.asyncio
 async def test_worker_restart_closes_interrupted_crawl_run(monkeypatch):
     started = datetime.now(timezone.utc) - timedelta(minutes=3)
     task = SimpleNamespace(
@@ -559,12 +601,21 @@ async def test_stale_recovery_keeps_a_requested_cancellation_terminal(monkeypatc
         },
     )
     database = _Database([_ScalarResult(many=[task])])
+    alerts = []
     monkeypatch.setattr(task_executor_module, "get_database", lambda: database)
+
+    async def send_alert(task_uuid, status):
+        alerts.append((task_uuid, status))
+
+    monkeypatch.setattr(task_executor_module.task_alert_service, "send_task_alert", send_alert)
+
+    async def fail_workbook(*_args, **_kwargs):
+        raise RuntimeError("workbook store unavailable")
 
     async def noop(*_args, **_kwargs):
         return None
 
-    monkeypatch.setattr(task_executor_module.task_manager, "add_workbook_entry", noop)
+    monkeypatch.setattr(task_executor_module.task_manager, "add_workbook_entry", fail_workbook)
     monkeypatch.setattr(task_executor_module.task_manager, "_broadcast", noop)
 
     recovered = await task_executor_module.recover_interrupted_tasks_on_startup(
@@ -577,6 +628,63 @@ async def test_stale_recovery_keeps_a_requested_cancellation_terminal(monkeypatc
     assert task.retry_count == 0
     assert task.last_error == "Catalogue item is non-public."
     assert task.metadata_["task_lease"]["terminal_status"] == "cancelled"
+    assert alerts == [(task.task_uuid, TaskStatus.CANCELLED)]
+
+
+@pytest.mark.asyncio
+async def test_requested_crawl_cancellation_also_closes_its_crawl_audit(monkeypatch):
+    now = datetime.now(timezone.utc)
+    task = SimpleNamespace(
+        id=25,
+        task_uuid="cancelled-crawl-before-recovery",
+        task_type=TaskType.CRAWL_DATA,
+        status=TaskStatus.RUNNING,
+        started_at=now - timedelta(hours=1),
+        updated_at=now - timedelta(hours=1),
+        created_at=now - timedelta(hours=1),
+        completed_at=None,
+        actual_duration=None,
+        last_error=None,
+        retry_count=0,
+        max_retries=3,
+        report_id=None,
+        output_data={},
+        progress=35,
+        input_data={"country": "CN", "source": "all"},
+        metadata_={
+            "cancel_requested": True,
+            "task_lease": {
+                "owner": "dead-worker",
+                "heartbeat_at": (now - timedelta(minutes=10)).isoformat(),
+            },
+        },
+    )
+    database = _Database([_ScalarResult(many=[task])])
+    finalized = []
+    monkeypatch.setattr(task_executor_module, "get_database", lambda: database)
+
+    async def finalize(_self, **kwargs):
+        finalized.append(kwargs)
+        return 77
+
+    monkeypatch.setattr(CrawlService, "fail_current_run", finalize)
+
+    async def noop(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(task_executor_module.task_manager, "add_workbook_entry", noop)
+    monkeypatch.setattr(task_executor_module.task_manager, "_broadcast", noop)
+
+    assert await task_executor_module.recover_interrupted_tasks_on_startup(
+        stale_after_seconds=180,
+        now=now,
+    ) == 1
+    assert task.status == TaskStatus.CANCELLED
+    assert len(finalized) == 1
+    assert finalized[0]["country_code"] == "CN"
+    assert finalized[0]["source"] == "all"
+    assert finalized[0]["started_after"] == task.started_at - timedelta(minutes=1)
+    assert finalized[0]["status"] == "cancelled"
 
 
 @pytest.mark.asyncio
@@ -655,7 +763,13 @@ async def test_stale_literature_task_fails_after_recovery_limit(monkeypatch):
         metadata_={"task_lease": {"owner": "dead-worker"}},
     )
     database = _Database([_ScalarResult(many=[task])])
+    alerts = []
     monkeypatch.setattr(task_executor_module, "get_database", lambda: database)
+
+    async def send_alert(task_uuid, status):
+        alerts.append((task_uuid, status))
+
+    monkeypatch.setattr(task_executor_module.task_alert_service, "send_task_alert", send_alert)
 
     async def noop(*_args, **_kwargs):
         return None
@@ -673,6 +787,7 @@ async def test_stale_literature_task_fails_after_recovery_limit(monkeypatch):
     assert task.status == TaskStatus.FAILED
     assert task.completed_at == now
     assert "limit exhausted" in task.last_error
+    assert alerts == [(task.task_uuid, TaskStatus.FAILED)]
 
 
 @pytest.mark.asyncio

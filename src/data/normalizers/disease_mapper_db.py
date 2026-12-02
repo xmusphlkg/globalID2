@@ -15,6 +15,7 @@ from src.core.db_schema import (
     ensure_disease_learning_suggestions_schema,
 )
 from src.core.logging import get_logger
+from src.core.country_codes import canonical_country_code
 
 logger = get_logger(__name__)
 
@@ -48,6 +49,12 @@ class DiseaseMapperDB:
         self._standard_cache = {}  # in-memory cache for standard-name lookups
         self.defer_writes = False
         self.pending_effects = []
+
+    @property
+    def learning_country_code(self) -> str:
+        """Return the canonical country key used by learning suggestions."""
+
+        return canonical_country_code(self.country_code)
     
     async def map_local_to_id(self, local_name: str) -> Optional[str]:
         """
@@ -125,7 +132,7 @@ class DiseaseMapperDB:
                     ON CONFLICT (country_code, local_name) DO UPDATE SET
                         occurrence_count = disease_learning_suggestions.occurrence_count + 1,
                         last_seen_at = CURRENT_TIMESTAMP
-                """), {"country": self.country_code, "name": local_name})
+                """), {"country": self.learning_country_code, "name": local_name})
                 await db.commit()
         except Exception as e:
             logger.debug(f"[Normalizer] Failed to record unknown disease | error={e}")
@@ -394,7 +401,7 @@ class DiseaseMapperDB:
                     SELECT COUNT(*) FROM disease_learning_suggestions
                     WHERE country_code = :country AND status = 'pending'
                 """),
-                {"country": self.country_code}
+                {"country": self.learning_country_code}
             )
             pending_suggestions = result.scalar()
             
@@ -421,7 +428,7 @@ class DiseaseMapperDB:
                     ORDER BY occurrence_count DESC, ai_confidence DESC
                     LIMIT :limit
                 """),
-                {"country": self.country_code, "limit": limit}
+                {"country": self.learning_country_code, "limit": limit}
             )
             
             rows = result.fetchall()

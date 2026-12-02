@@ -63,7 +63,11 @@ class TaskAlertService:
         async with get_database() as db:
             task = (
                 await db.execute(
-                    select(Task).where(Task.task_uuid == task_uuid)
+                    # Serialize alert delivery for one task.  Recovery and
+                    # lifecycle finalization can both observe the same
+                    # terminal transition, so the deduplication metadata
+                    # must be checked while holding the row lock.
+                    select(Task).where(Task.task_uuid == task_uuid).with_for_update()
                 )
             ).scalar_one_or_none()
             if task is None:

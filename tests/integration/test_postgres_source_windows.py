@@ -445,8 +445,12 @@ async def test_stale_file_fallback_can_fill_gap_but_cannot_revert_an_existing_va
         row["raw_data"] = {"SourceFreshness": "cache_fallback"}
 
     async def persist(db, candidates):
-        return await PreparedStore().save_rows(db, candidates, "CA", source_id="SRC_TEST",
-                                              quality_policy=SeriesObservationQualityPolicy(mode="off"))
+        return await PreparedStore().save_rows(
+            db, candidates, "CA", source_id="SRC_TEST",
+            quality_policy=SeriesObservationQualityPolicy(
+                mode="quarantine", registry_coverage="required"
+            ),
+        )
 
     async with sessions.begin() as db:
         await register(db, cached)
@@ -470,8 +474,12 @@ async def test_older_pdf_cannot_undo_a_later_bulletin_for_the_same_period(window
     ]:
         async with sessions.begin() as db:
             candidate = {**row, "value": value, "raw_data": {"SourcePublishedAt": published}}
-            result = await PreparedStore().save_rows(db, [candidate], "CA", source_id="SRC_TEST",
-                                                     quality_policy=SeriesObservationQualityPolicy(mode="off"))
+            result = await PreparedStore().save_rows(
+                db, [candidate], "CA", source_id="SRC_TEST",
+                quality_policy=SeriesObservationQualityPolicy(
+                    mode="quarantine", registry_coverage="required"
+                ),
+            )
             assert bool(result.publication_changes) == changed
     async with sessions() as db:
         stored = (await snapshot(db))[0]

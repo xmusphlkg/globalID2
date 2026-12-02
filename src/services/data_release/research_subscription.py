@@ -150,7 +150,9 @@ def _verify_live_literature_pointer(origin: str, identity: Mapping[str, Any], *,
         if (status != 200 or len(raw) > 2 * 1024 * 1024 or current.get("release_id") != identity.get("release_id")
                 or (current.get("papers") or {}).get("papers_generation_sha256") != identity.get("papers_generation_sha256")):
             raise ValueError("research publication changed")
-        with opener(Request(origin + "/research/", method="HEAD", headers={"Cache-Control": "no-cache"}), timeout=15) as response:
+        with opener(Request(origin + "/research/", method="HEAD", headers={
+            "Cache-Control": "no-cache", "User-Agent": "GIDS-Research-Publication/1.0",
+        }), timeout=15) as response:
             status = int(getattr(response, "status", 0) or response.getcode())
             if status != 200 or response.headers.get("X-GIDS-Research-Release") != identity.get("release_id"):
                 raise ValueError("research routing is not active")

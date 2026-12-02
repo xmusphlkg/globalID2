@@ -16,6 +16,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    JSON,
     String,
     text,
 )
@@ -46,7 +47,9 @@ class PublicDiseaseSeries(Base, TimestampMixin):
     incidence: Mapped[list[Optional[float]]] = mapped_column(
         ARRAY(DOUBLE_PRECISION), nullable=False
     )
-    official_annual_cases: Mapped[Optional[list[dict]]] = mapped_column(JSONB(none_as_null=True))
+    official_annual_cases: Mapped[Optional[list[dict]]] = mapped_column(
+        JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")
+    )
     granularity: Mapped[str] = mapped_column(String(40), nullable=False)
     data_layer: Mapped[str] = mapped_column(String(40), nullable=False)
     source_series_code: Mapped[Optional[str]] = mapped_column(String(180))

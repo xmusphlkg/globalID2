@@ -502,7 +502,8 @@ class KRMonthlyUpdater:
                 upsert_rows,
             )
 
-            imported = result.rowcount if result.rowcount >= 0 else len(upsert_rows)
+            rowcount = getattr(result, "rowcount", None)
+            imported = rowcount if isinstance(rowcount, int) and rowcount >= 0 else len(upsert_rows)
         logger.info(
             "KR monthly import complete: upserted {} rows, skipped_unmapped {}",
             imported,

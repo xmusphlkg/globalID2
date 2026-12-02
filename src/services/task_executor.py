@@ -30,6 +30,7 @@ from src.domain import (
 )
 from src.services._lifecycle import task_lifecycle
 from src.services.exceptions import TaskCancelledError
+from src.services.task_alert_service import task_alert_service
 
 logger = get_logger(__name__)
 
@@ -73,6 +74,31 @@ def _task_heartbeat_at(task: Task) -> datetime | None:
     )
 
 
+def _recovered_crawl_context(
+    task: Task,
+    *,
+    now: datetime,
+) -> tuple[str, str, datetime] | None:
+    """Return the audit lookup fence for a terminal recovered crawl task."""
+
+    if task.task_type != TaskType.CRAWL_DATA:
+        return None
+    crawl_input = task.input_data if isinstance(task.input_data, dict) else {}
+    country = str(
+        crawl_input.get("country") or crawl_input.get("country_code") or ""
+    ).strip()
+    if not country:
+        return None
+    started_at = _as_aware_utc(getattr(task, "started_at", None))
+    if started_at is None:
+        started_at = now - timedelta(minutes=5)
+    return (
+        country,
+        str(crawl_input.get("source") or "all"),
+        started_at - timedelta(minutes=1),
+    )
+
+
 async def _fail_interrupted_literature_ingest_runs(
     db: Any,
     *,
@@ -107,6 +133,77 @@ async def _fail_interrupted_literature_ingest_runs(
         run.completed_at = now
         run.error = "task_worker_lease_expired"
     return len(runs)
+
+
+async def _cleanup_recovered_task_dependencies(
+    db: Any,
+    *,
+    task: Task,
+    message: str,
+    now: datetime,
+) -> None:
+    """Close child records owned by a task terminalized during recovery."""
+
+    report_id = task.report_id
+    output_data = task.output_data if isinstance(task.output_data, dict) else {}
+    if report_id is None and isinstance(output_data.get("report_id"), int):
+        report_id = int(output_data["report_id"])
+        task.report_id = report_id
+
+    if report_id is not None:
+        report = await db.get(Report, report_id)
+        if report and report.status in [
+            ReportStatus.PENDING,
+            ReportStatus.GENERATING,
+            ReportStatus.REVIEWING,
+        ]:
+            report.status = ReportStatus.FAILED
+            report.error_message = message
+
+        pending_runs = (
+            await db.execute(
+                select(ReportSectionRun).where(
+                    ReportSectionRun.report_id == report_id,
+                    ReportSectionRun.status.in_([
+                        ReportSectionRunStatus.QUEUED,
+                        ReportSectionRunStatus.RUNNING,
+                    ]),
+                )
+            )
+        ).scalars().all()
+        for run in pending_runs:
+            run.status = ReportSectionRunStatus.CANCELLED
+            run.error_message = message
+            run.ended_at = now
+
+    if task.task_type != TaskType.AGENT_WORKFLOW:
+        return
+    agent_run = (
+        await db.execute(
+            select(AgentWorkflowRun).where(AgentWorkflowRun.task_id == task.id)
+        )
+    ).scalar_one_or_none()
+    if agent_run is None or agent_run.status in {"completed", "failed", "cancelled"}:
+        return
+    agent_run.status = "cancelled"
+    agent_run.error_message = message
+    agent_run.ended_at = now
+    agent_run.metadata_ = {
+        **(agent_run.metadata_ or {}),
+        "recovered_after_restart": True,
+    }
+    pending_steps = (
+        await db.execute(
+            select(AgentWorkflowStep).where(
+                AgentWorkflowStep.run_id == agent_run.id,
+                AgentWorkflowStep.status.in_(["running", "pending"]),
+            )
+        )
+    ).scalars().all()
+    for step in pending_steps:
+        step.status = "cancelled"
+        step.error_message = message
+        step.ended_at = now
 
 
 async def recover_interrupted_tasks_on_startup(
@@ -193,6 +290,15 @@ async def recover_interrupted_tasks_on_startup(
                 task.last_error = cancellation_reason
                 lease["terminal_status"] = TaskStatus.CANCELLED.value
                 task.metadata_ = metadata
+                crawl_context = _recovered_crawl_context(task, now=now)
+                if crawl_context is not None:
+                    recovered_crawls.append(crawl_context)
+                await _cleanup_recovered_task_dependencies(
+                    db,
+                    task=task,
+                    message=cancellation_reason,
+                    now=now,
+                )
                 recovered.append(
                     (task.task_uuid, task.progress or 0, TaskStatus.CANCELLED, cancellation_reason)
                 )
@@ -223,22 +329,9 @@ async def recover_interrupted_tasks_on_startup(
                 )
                 continue
 
-            if task.task_type == TaskType.CRAWL_DATA:
-                crawl_input = dict(task.input_data or {})
-                crawl_country = str(
-                    crawl_input.get("country")
-                    or crawl_input.get("country_code")
-                    or ""
-                ).strip()
-                if crawl_country:
-                    crawl_started = task.started_at or (now - timedelta(minutes=5))
-                    recovered_crawls.append(
-                        (
-                            crawl_country,
-                            str(crawl_input.get("source") or "all"),
-                            crawl_started - timedelta(minutes=1),
-                        )
-                    )
+            crawl_context = _recovered_crawl_context(task, now=now)
+            if crawl_context is not None:
+                recovered_crawls.append(crawl_context)
             task.status = TaskStatus.CANCELLED
             task.completed_at = now
             if task.started_at:
@@ -248,61 +341,12 @@ async def recover_interrupted_tasks_on_startup(
                 task.actual_duration = int((now - started_at).total_seconds())
             task.last_error = message
 
-            report_id = task.report_id
-            output_data = task.output_data if isinstance(task.output_data, dict) else {}
-            if report_id is None and isinstance(output_data.get("report_id"), int):
-                report_id = int(output_data["report_id"])
-                task.report_id = report_id
-
-            if report_id is not None:
-                report = await db.get(Report, report_id)
-                if report and report.status in [
-                    ReportStatus.PENDING,
-                    ReportStatus.GENERATING,
-                    ReportStatus.REVIEWING,
-                ]:
-                    report.status = ReportStatus.FAILED
-                    report.error_message = message
-
-                pending_runs = (
-                    await db.execute(
-                        select(ReportSectionRun).where(
-                            ReportSectionRun.report_id == report_id,
-                            ReportSectionRun.status.in_([
-                                ReportSectionRunStatus.QUEUED,
-                                ReportSectionRunStatus.RUNNING,
-                            ]),
-                        )
-                    )
-                ).scalars().all()
-                for run in pending_runs:
-                    run.status = ReportSectionRunStatus.CANCELLED
-                    run.error_message = message
-                    run.ended_at = now
-
-            if task.task_type == TaskType.AGENT_WORKFLOW:
-                agent_run = (
-                    await db.execute(
-                        select(AgentWorkflowRun).where(AgentWorkflowRun.task_id == task.id)
-                    )
-                ).scalar_one_or_none()
-                if agent_run is not None and agent_run.status not in {"completed", "failed", "cancelled"}:
-                    agent_run.status = "cancelled"
-                    agent_run.error_message = message
-                    agent_run.ended_at = now
-                    agent_run.metadata_ = {**(agent_run.metadata_ or {}), "recovered_after_restart": True}
-                    pending_steps = (
-                        await db.execute(
-                            select(AgentWorkflowStep).where(
-                                AgentWorkflowStep.run_id == agent_run.id,
-                                AgentWorkflowStep.status.in_(["running", "pending"]),
-                            )
-                        )
-                    ).scalars().all()
-                    for step in pending_steps:
-                        step.status = "cancelled"
-                        step.error_message = message
-                        step.ended_at = now
+            await _cleanup_recovered_task_dependencies(
+                db,
+                task=task,
+                message=message,
+                now=now,
+            )
 
             terminal_status = (
                 TaskStatus.FAILED
@@ -343,25 +387,52 @@ async def recover_interrupted_tasks_on_startup(
                 )
 
     for task_uuid, progress, status, recovery_message in recovered:
-        await task_manager.add_workbook_entry(
-            task_uuid,
-            entry_type="warning",
-            title=(
-                "Stale Task Automatically Requeued"
-                if status == TaskStatus.QUEUED
-                else "Stale Task Recovered"
-            ),
-            content=recovery_message,
-            content_type="text",
-        )
-        await task_manager._broadcast(
-            {
-                "event": "task_status",
-                "task_uuid": task_uuid,
-                "status": status.value,
-                "progress": progress,
-            }
-        )
+        try:
+            await task_manager.add_workbook_entry(
+                task_uuid,
+                entry_type="warning",
+                title=(
+                    "Stale Task Automatically Requeued"
+                    if status == TaskStatus.QUEUED
+                    else "Stale Task Recovered"
+                ),
+                content=recovery_message,
+                content_type="text",
+            )
+        except Exception as exc:
+            logger.warning(
+                "Failed to record stale-task recovery workbook entry task={}: {}",
+                task_uuid,
+                exc,
+            )
+        try:
+            await task_manager._broadcast(
+                {
+                    "event": "task_status",
+                    "task_uuid": task_uuid,
+                    "status": status.value,
+                    "progress": progress,
+                }
+            )
+        except Exception as exc:
+            logger.warning(
+                "Failed to broadcast stale-task recovery task={}: {}",
+                task_uuid,
+                exc,
+            )
+        if status in (TaskStatus.FAILED, TaskStatus.CANCELLED):
+            try:
+                await task_alert_service.send_task_alert(task_uuid, status)
+            except Exception as exc:
+                # Recovery must remain complete if SMTP or the alert database
+                # is temporarily unavailable. The next operator-visible
+                # recovery log still identifies the task and terminal status.
+                logger.warning(
+                    "Failed to send stale-task recovery alert task={} status={}: {}",
+                    task_uuid,
+                    status.value,
+                    exc,
+                )
 
     if recovered:
         logger.warning(f"Recovered {len(recovered)} stale running task(s)")
@@ -543,6 +614,8 @@ async def _run_crawl(task: Task) -> Dict[str, Any]:
             "processed_reports": result.processed_reports,
             "total_records": result.total_records,
             "crawl_run_id": result.crawl_run_id,
+            "failed_reports": int(getattr(result, "failed_reports", 0) or 0),
+            "partial": bool(getattr(result, "partial", False)),
         }
 
         # Persist output_data

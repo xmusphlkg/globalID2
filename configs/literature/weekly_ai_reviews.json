@@ -168,11 +168,11 @@
     },
     {
       "week": "2026-W47",
-      "brief_fingerprint": "1cd45a0c693f807cd47602556f5ff4ea8987d3449fed2deeaf7965425d412df7",
+      "brief_fingerprint": "cda10b6f14a80668f32ad3a65e4e68c22fa4d36840a14ae816856ea31fd4b899",
       "review": {
         "verdict": "pass",
         "issue_codes": [],
-        "reviewed_at": "2026-11-27T07:25:06+00:00",
+        "reviewed_at": "2026-11-29T07:22:57+00:00",
         "protocol_version": "research-weekly-ai-review.v1",
         "model": "configured-review-model",
         "provider": "model-center",
@@ -181,11 +181,11 @@
     },
     {
       "week": "2026-W48",
-      "brief_fingerprint": "2a608ac535d1b3f67b90e2d21c3d7b7bdbe3cbd1b9bdd532a34c73a8265d5c61",
+      "brief_fingerprint": "e0923a08f0c94f5f04d6baa4a2e2f73c33930e5b304bb462ce5a89df1eca0a8b",
       "review": {
         "verdict": "pass",
         "issue_codes": [],
-        "reviewed_at": "2026-11-28T08:22:18+00:00",
+        "reviewed_at": "2026-11-29T13:23:56+00:00",
         "protocol_version": "research-weekly-ai-review.v1",
         "model": "configured-review-model",
         "provider": "model-center",

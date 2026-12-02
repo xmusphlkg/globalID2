@@ -1,10 +1,13 @@
 """Apply mapping counters and learning suggestions inside the report commit."""
 from sqlalchemy import text
 
+from src.core.country_codes import canonical_country_code
+
 
 async def persist_mapping_effects(db, effects):
     for effect in effects:
-        parameters = {"country": effect["country"], "name": effect["name"]}
+        country_scope = effect["country"]
+        parameters = {"country": country_scope, "name": effect["name"]}
         if effect["kind"] == "usage":
             await db.execute(text("""
                 UPDATE disease_mappings
@@ -12,6 +15,10 @@ async def persist_mapping_effects(db, effects):
                 WHERE country_code = :country AND local_name = :name
             """), parameters)
         elif effect["kind"] == "unknown":
+            # Mapping scopes such as CN_EN identify a language-specific
+            # mapping table. Suggestions belong to the canonical country
+            # entity because their FK references countries.code.
+            parameters["country"] = canonical_country_code(country_scope)
             await db.execute(text("""
                 INSERT INTO disease_learning_suggestions
                     (country_code, local_name, occurrence_count, first_seen_at, last_seen_at)
