@@ -50,3 +50,23 @@ CNDSS 采用已登记的 Open Government Licence – Canada。RVDSS 沿用已有
 独立调度器实际派发麻疹任务 `5ef29a8e-542d-4339-bc7b-571aa3d82740`，新采集进程于 21:53:39 完成采集、整理和入库，46 行、病例合计 1,128。任务记录 `scheduled_trigger=true`，`manual_trigger=false`。本次验收任务排队时临时提高了单任务优先级，后续日常作业配置保持普通优先级。下一次执行自动回到多伦多时间 16:35。21:55:29 再次检查三个运行服务心跳和健康状态均正常。[实际调度验收](../../backups/ca-production-runtime-20261205/scheduler-acceptance-20261205T134644Z.json) · [最终服务健康](../../backups/ca-production-runtime-20261205/final-service-health.json)
 
 后端相关回归 194 项通过，加拿大来源说明相关回归 11 项通过。v0.21.5 的中英法更新日志、版本一致性和国际化检查均通过。
+
+## 国家页与 v0.21.5 发布
+
+国家页使用已审核的公开来源。最终公开 CNDSS 为 68 条序列、3,610 个年度观测，RVDSS 为 15 条序列、2,550 个周度观测，覆盖 170 周至 2026-11-28。生产库仍完整保留 CNDSS 3,732 条、RVDSS 5,100 条及麻疹 46 条，公开麻疹周序列保持内部策略。安省公开数据仍覆盖 2026 年 1–9 月。
+
+发布前发现既有失败导出改写了本地发布缓存。按当前已公开 manifest 的声明哈希核验 1,741 个本地不可变对象，并核对受原完成回执保护的 326 个国家输入和 239 个疾病文件。随后恢复 9 个本地公开逻辑副本、重建 2 个衍生缓存，保留原始投影版本及发布标识。原完成校验器和下载基线校验均通过。此项恢复没有写入远端指针或数据库事实。[缓存恢复及逐项证明](../../backups/ca-publication-baseline-recovery-20261205/receipt.json)
+
+第一次加拿大页面计划缺少三项运行环境变量，被配置一致性校验拦住。已按标准接口取消尚未开始的旧任务，加载与运行服务一致的环境后重新生成计划。取消操作触发应用默认的 SMTP 流程，向既有配置的 1 位项目管理员发出了取消告警。后续新计划保留订阅通知抑制选项。[环境诊断与副作用记录](../../backups/ca-production-20261205/publication-retry/environment-diagnosis.json)
+
+北京时间 22:52:07，标准定向发布任务 `616accae-f3fd-528a-bacd-2d8cfff2df49` 完成，仅选择 `CA` 和 `CA-ON`。六份公开 JSON 的字节与 SHA-256 均已从公网读回核对。该次发布中，国家文件的实际变更只涉及加拿大，其余国家文件保持已发布内容。六个指定发布标记已确认，CA/CA-ON 待发布标记为 0。[最终生产读回](../../backups/ca-production-20261205/publication-retry/final-production-readback.json) · [公开 JSON 验证](../../backups/ca-production-20261205/publication-retry/public-verification.json)
+
+下载仓库提交为 `449ea68e3baa`，公开下载清单及三份加拿大 CSV 均通过 HTTP 和 SHA-256 验证。[下载文件验证](../../backups/ca-production-20261205/publication-retry/public-download-verification.json)
+
+为让定向任务接入发布队列，曾短暂暂停监测自动发布续链。自动控制已于北京时间 22:43:37 恢复，四项每日采集作业始终启用。[自动发布恢复读回](../../backups/ca-production-20261205/publication-turn-restored-confirmed.json)
+
+`v0.21.5` 的代码提交及本地标签为 `f30795ff`。公开中英法更新记录均已通过真实浏览器验证。[加拿大国家页](https://www.globalinfectiousdisease.com/zh/countries/ca/) · [公开更新记录](https://www.globalinfectiousdisease.com/zh/changelog/)
+
+页面源版本日期由数据覆盖期和报告期确定，不作为墙钟发布时间。当前源版本日期显示 2026-12-01，呼吸道各实验室系列的统计末期为 2026-11-28。来源说明提供中文介绍，来源链接保留发布方原文名称。
+
+真实浏览器验证了中英法更新记录以及加拿大、安省页面，RSV 的三项实验室指标各有 170 期，末期分别为阳性率 0.8%、检出数 276、检测数 34,302。浏览器控制台错误为 0。[浏览器验收回执](../../backups/ca-production-20261205/browser-acceptance.json)
