@@ -7905,6 +7905,15 @@
       "legacy_data_sources": [
         "Viet Nam WHO WPRO Dengue Updates"
       ]
+    },
+    {
+      "id": "SRC_CA_PHAC_MEASLES",
+      "country_code": "CA",
+      "labels": {
+        "en": "Canada PHAC Measles and Rubella Weekly Monitoring Report",
+        "zh": "加拿大 PHAC 麻疹和风疹监测周报"
+      },
+      "legacy_data_sources": []
     }
   ],
   "source_series": [
@@ -89029,6 +89038,36 @@
       },
       "status": "active",
       "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_CA_PHAC_MEASLES_RASH_ONSET_WEEKLY",
+      "source_id": "SRC_CA_PHAC_MEASLES",
+      "concept_id": "D017",
+      "local_codes": [
+        "measles_rash_onset"
+      ],
+      "local_labels": [
+        "Measles cases by epidemiological week of rash onset"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "case_notifications",
+      "reporting_basis": "rash_onset",
+      "time_basis": "PHAC epidemiological week of rash onset, Sunday to Saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_measles_onset_weekly_v1",
+      "mapping_relation": "exact",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "National measles cases by epidemiological week of rash onset. Includes confirmed cases and probable cases reported at provincial or territorial discretion. PHAC uses the earliest available symptom onset, specimen collection, public health investigation, local notification or PHAC notification date if rash onset is unavailable. Counts are revised within the source report year.",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
     }
   ],
   "availability": [
@@ -121680,6 +121719,18 @@
       "series_id": "SER_NO_FHI_VARICELLA_ZOSTER_MONTHLY",
       "status": "available",
       "reason_code": "source_category_ingested_pending_concept_review"
+    },
+    {
+      "id": "AV_CA_PHAC_MEASLES_RASH_ONSET_WEEKLY",
+      "source_id": "SRC_CA_PHAC_MEASLES",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D017"
+      },
+      "series_id": "SER_CA_PHAC_MEASLES_RASH_ONSET_WEEKLY",
+      "status": "available",
+      "reason_code": "official_national_measles_onset_week_curve",
+      "missing_value_policy": "missing_is_unknown"
     }
   ],
   "source_documents": [

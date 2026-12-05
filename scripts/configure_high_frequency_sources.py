@@ -25,12 +25,16 @@ def publisher(spec):
         "who_flunet": "World Health Organization, Global Influenza Surveillance and Response System",
         "mx_high_frequency": "Secretaría de Salud, Dirección General de Epidemiología (DGE)",
         "ca_respiratory_weekly": "Public Health Agency of Canada (PHAC)",
+        "ca_measles_weekly": "Public Health Agency of Canada (PHAC)",
         "spf_odisse_weekly": "Santé publique France",
     }.get(spec.module, "Státní zdravotní ústav (SZÚ)" if spec.country_code == "CZ" else "Terviseamet")
 
 
 def source_details(spec):
-    if spec.measurement == "case_notifications":
+    if spec.module == "ca_measles_weekly":
+        en = "National weekly measles cases by rash onset. Counts include confirmed cases and probable cases reported at provincial or territorial discretion. The current report year is revised weekly."
+        zh = "按皮疹起病周报告的全国麻疹病例，包括确诊病例和各省区自行决定上报的可能病例。当年数据按周修订。"
+    elif spec.measurement == "case_notifications":
         en = "Source-published national incident notifications for the explicit reporting week or month. Cumulative totals, demographic strata and annual history remain separate. Missing cells remain unknown."
         zh = "按原表明确的报告周或月份展示全国新增报告数；累计数、人口分层与年度历史分别保留。缺失单元格保持未知。"
     elif spec.module == "spf_odisse_weekly":
@@ -45,7 +49,7 @@ def source_details(spec):
         "publisher": publisher(spec), "url": spec.url, "type": "official_surveillance",
         "cadence": spec.frequency, "description": en, "description_zh": zh,
         "required_attribution": attribution,
-        "role": "national_high_frequency" if spec.measurement == "case_notifications" else "high_frequency_supplement",
+        "role": "national_high_frequency" if spec.measurement == "case_notifications" and spec.module != "ca_measles_weekly" else "high_frequency_supplement",
         "license": "Original source terms apply", "source_license_verified": False,
         "review_status": "source_contract_and_metrics_reviewed",
     }
@@ -84,18 +88,23 @@ def configure(document, channels):
         for spec in specs:
             details = source_details(spec)
             policy = crawler.setdefault("source_policies", {}).setdefault(spec.scope, {})
-            policy.update(public_release_enabled=True,
-                          operator_authorized_public_release=True,
-                          reuse_status="operator_authorized_public_release",
+            public_release = spec.module != "ca_measles_weekly"
+            policy.update(public_release_enabled=public_release,
+                          operator_authorized_public_release=public_release,
+                          reuse_status="operator_authorized_public_release" if public_release else "review_required",
                           publisher=details["publisher"], required_attribution=details["required_attribution"],
                           cadence=spec.frequency, full_history_start_year=spec.start_year,
                           supports_fill_missing=False, metric_contract=spec.measurement,
                           source_update_cadence=f"{spec.frequency}_revisable",
                           supports_start_year=True, supports_current_month=False,
                           revision_window_unit="years", default_revision_window=3)
+            if spec.module == "ca_measles_weekly":
+                policy.update(supports_start_year=False, default_revision_window=1,
+                              reuse_terms_url="https://www.canada.ca/en/transparency/terms.html",
+                              coverage="current_source_report_year")
             public = entry.setdefault("public_source_details", {})
             public[spec.scope] = {**public.get(spec.scope, {}), **details}
-            if restricted_sources:
+            if restricted_sources and public_release:
                 entry["public_source_systems"] = list(dict.fromkeys([
                     *entry.get("public_source_systems", []), spec.source_id,
                 ]))
@@ -114,12 +123,14 @@ def configure(document, channels):
                     "refresh_years": 3, "daily_time": "08:30",
                     "timezone": get_country_profile(code).timezone,
                 }
+                if spec.module == "ca_measles_weekly":
+                    channel.update(refresh_strategy="versioned_official_resource_full_replay", refresh_years=1)
                 existing_channels[key] = channel
                 channels["channels"].append(channel)
         old_public = [scope for scope in entry.get("public_source_scopes", legacy_scopes) if scope not in new_scopes]
+        published = [s.scope for s in ordered if crawler["source_policies"][s.scope]["public_release_enabled"]]
         entry["public_source_scopes"] = list(dict.fromkeys(
-            [*(s.scope for s in ordered), *old_public] if replace_preset
-            else [*old_public, *(s.scope for s in ordered)]
+            [*published, *old_public] if replace_preset else [*old_public, *published]
         ))
         entry["high_frequency_reviewed_on"] = "2026-11-17"
         entry["public_source_notes"] = "High-frequency source measures and annual notification history are retained independently; overlapping networks, periods and strata are not additive."

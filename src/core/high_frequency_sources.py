@@ -93,6 +93,11 @@ _add("CA", "ca_phac_respiratory_weekly", "SRC_CA_PHAC_RESPIRATORY",
      "https://health-infobase.canada.ca/respiratory-virus-surveillance/",
      "weekly", 1996, "laboratory_surveillance")
 
+_add("CA", "ca_phac_measles_weekly", "SRC_CA_PHAC_MEASLES",
+     "ca_measles_weekly", "CAMeaslesWeeklyUpdater",
+     "Canada PHAC Measles and Rubella Weekly Monitoring Report", "加拿大 PHAC 麻疹和风疹监测周报",
+     "https://health-infobase.canada.ca/measles-rubella/", "weekly", 2026, "case_notifications")
+
 for _code, (_en, _zh, *_rest) in SPF_TERRITORIES.items():
     _add(_code, "spf_odisse_weekly", f"SRC_{_code}_SPF_ODISSE_WEEKLY",
          "spf_odisse_weekly", "SPFOdisseWeeklyUpdater",
@@ -128,6 +133,7 @@ def preferred_source(country_code: str) -> HighFrequencySource | None:
     if not sources:
         return None
     return min(sources, key=lambda source: (
+        source.scope == "ca_phac_measles_weekly",  # Supplemental single-disease curve.
         source.measurement != "case_notifications",
         source.frequency != "weekly",
         source.scope,

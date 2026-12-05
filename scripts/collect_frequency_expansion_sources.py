@@ -32,23 +32,34 @@ class LocalWriter:
 
 
 def connector(source, country):
+    if source in {"ca", "ca-annual", "ca-measles"}:
+        if country != "CA":
+            raise ValueError("PHAC national sources require CA")
+        if source == "ca-annual":
+            from src.services.ingestion.countries import ca_national as module
+            from src.data.processors.ca_national import CanadaCNDSSAnnualUpdater
+            return module, CanadaCNDSSAnnualUpdater()
+        if source == "ca":
+            from src.services.ingestion.countries import ca_respiratory_weekly as module
+            from src.data.processors.ca_respiratory_weekly import CARespiratoryWeeklyUpdater
+            return module, CARespiratoryWeeklyUpdater()
+        from src.services.ingestion.countries import ca_measles_weekly as module
+        from src.data.processors.ca_measles_weekly import CAMeaslesWeeklyUpdater
+        return module, CAMeaslesWeeklyUpdater()
     if source == "flunet":
         from src.services.ingestion.countries import who_flunet as module
         from src.data.processors.who_flunet import WHOFluNetUpdater
         return module, WHOFluNetUpdater(country)
-    if source == "ca":
-        from src.services.ingestion.countries import ca_respiratory_weekly as module
-        from src.data.processors.ca_respiratory_weekly import CARespiratoryWeeklyUpdater
-        if country != "CA":
-            raise ValueError("PHAC source requires CA")
-        return module, CARespiratoryWeeklyUpdater()
     from src.services.ingestion.countries import spf_odisse_weekly as module
     from src.data.processors.spf_odisse_weekly import SPFOdisseWeeklyUpdater
     return module, SPFOdisseWeeklyUpdater(country)
 
 
 async def main(args):
-    capture_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + args.source
+    replay = getattr(args, "replay_manifest", None)
+    if replay and len(args.countries) != 1:
+        raise ValueError("Replay requires exactly one country and one capture manifest")
+    capture_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + "-" + args.source
     directory = Path("data/raw/frequency-expansion") / capture_id
     output = Path("data/current/frequency-expansion") / capture_id
     output.mkdir(parents=True, exist_ok=True)
@@ -59,9 +70,17 @@ async def main(args):
             module, updater = connector(args.source, country)
             writer = LocalWriter(directory / country.lower() / updater.source_scope)
             receipt = {"country_code": country, "source_scope": updater.source_scope,
-                       "source_id": updater.ontology_source_id}
+                       "source_id": updater.ontology_source_id,
+                       "mode": "offline_replay" if replay else "live"}
             try:
-                await module.collect(writer, country_code=country, source=updater.source_scope)
+                if replay:
+                    saved = json.loads(Path(replay).read_text(encoding="utf-8"))
+                    if any(saved[key] != receipt[key] for key in ("country_code", "source_scope", "source_id")):
+                        raise ValueError("Archived manifest belongs to a different source")
+                    writer.artifacts = [SimpleNamespace(**item) for item in saved["artifacts"]]
+                    receipt["replayed_from"] = str(replay)
+                else:
+                    await module.collect(writer, country_code=country, source=updater.source_scope)
                 # The organizer reads checksum-verified artifacts; it does not fetch.
                 fetched = module.organize(writer.artifacts, updater=updater, source=updater.source_scope)
                 fields = sorted({key for row in fetched.rows for key in row})
@@ -71,9 +90,9 @@ async def main(args):
                     writer_csv.writeheader()
                     writer_csv.writerows(fetched.rows)
                 receipt.update(status="organized", observations=len(fetched.rows),
-                               numeric_observations=sum(r.get("MissingValueStatus") == "reported" for r in fetched.rows),
+                               numeric_observations=sum(r.get("MissingValueStatus", r.get("ValueStatus")) == "reported" for r in fetched.rows),
                                latest=str(fetched.source_latest_date), output_csv=csv_path.as_posix(),
-                               source_audit=fetched.source_audit)
+                               source_audit=getattr(fetched, "source_audit", {}))
             except Exception as error:
                 receipt.update(status="failed", error=f"{type(error).__name__}: {error}")
             receipt["artifacts"] = [vars(a) for a in writer.artifacts]
@@ -92,7 +111,8 @@ async def main(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", choices=("flunet", "ca", "spf"), required=True)
+    parser.add_argument("--source", choices=("flunet", "ca", "ca-annual", "ca-measles", "spf"), required=True)
     parser.add_argument("--countries", nargs="+", required=True)
+    parser.add_argument("--replay-manifest", type=Path, help="Organize a saved artifacts_manifest.json offline")
     parser.add_argument("--concurrency", type=int, default=3, choices=range(1, 9))
     sys.exit(asyncio.run(main(parser.parse_args())))

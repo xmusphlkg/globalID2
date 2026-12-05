@@ -380,6 +380,7 @@
     "crawler_config": {
       "sources": [
         "ca_phac_respiratory_weekly",
+        "ca_phac_measles_weekly",
         "phac_cndss_annual"
       ],
       "cadence": "annual",
@@ -407,6 +408,24 @@
           "supports_current_month": false,
           "revision_window_unit": "years",
           "default_revision_window": 3
+        },
+        "ca_phac_measles_weekly": {
+          "public_release_enabled": false,
+          "operator_authorized_public_release": false,
+          "reuse_status": "review_required",
+          "publisher": "Public Health Agency of Canada (PHAC)",
+          "required_attribution": "Public Health Agency of Canada (PHAC). Canada PHAC Measles and Rubella Weekly Monitoring Report. Original source: https://health-infobase.canada.ca/measles-rubella/. Source definitions, strata and periods retained.",
+          "cadence": "weekly",
+          "full_history_start_year": 2026,
+          "supports_fill_missing": false,
+          "metric_contract": "case_notifications",
+          "source_update_cadence": "weekly_revisable",
+          "supports_start_year": false,
+          "supports_current_month": false,
+          "revision_window_unit": "years",
+          "default_revision_window": 1,
+          "reuse_terms_url": "https://www.canada.ca/en/transparency/terms.html",
+          "coverage": "current_source_report_year"
         }
       }
     },
@@ -433,6 +452,21 @@
         "description": "Weekly respiratory laboratory surveillance. Detections, tests and positivity are separate measures; reporting networks, origins and subtypes overlap and must not be added or interpreted as national incident patient cases.",
         "description_zh": "呼吸道实验室周监测。检出数、检测数及阳性率分别展示，报告网络、来源和亚型可能重叠，不累加、不解释为全国新增患者数。",
         "required_attribution": "Public Health Agency of Canada (PHAC). Canada PHAC Weekly Respiratory Virus Detections. Original source: https://health-infobase.canada.ca/respiratory-virus-surveillance/. Source definitions, strata and periods retained.",
+        "role": "high_frequency_supplement",
+        "license": "Original source terms apply",
+        "source_license_verified": false,
+        "review_status": "source_contract_and_metrics_reviewed"
+      },
+      "ca_phac_measles_weekly": {
+        "source_id": "SRC_CA_PHAC_MEASLES",
+        "label": "Canada PHAC Measles and Rubella Weekly Monitoring Report",
+        "publisher": "Public Health Agency of Canada (PHAC)",
+        "url": "https://health-infobase.canada.ca/measles-rubella/",
+        "type": "official_surveillance",
+        "cadence": "weekly",
+        "description": "National weekly measles cases by rash onset. Counts include confirmed cases and probable cases reported at provincial or territorial discretion. The current report year is revised weekly.",
+        "description_zh": "按皮疹起病周报告的全国麻疹病例，包括确诊病例和各省区自行决定上报的可能病例。当年数据按周修订。",
+        "required_attribution": "Public Health Agency of Canada (PHAC). Canada PHAC Measles and Rubella Weekly Monitoring Report. Original source: https://health-infobase.canada.ca/measles-rubella/. Source definitions, strata and periods retained.",
         "role": "high_frequency_supplement",
         "license": "Original source terms apply",
         "source_license_verified": false,

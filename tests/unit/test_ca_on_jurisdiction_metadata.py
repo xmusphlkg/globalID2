@@ -41,7 +41,9 @@ def test_ontario_is_a_registered_subdivision_jurisdiction() -> None:
 
 
 def test_canada_national_scope_does_not_resolve_to_ontario() -> None:
-    assert get_expected_scopes_for_country("CA") == ["ca_phac_respiratory_weekly", "phac_cndss_annual"]
+    assert get_expected_scopes_for_country("CA") == [
+        "ca_phac_respiratory_weekly", "ca_phac_measles_weekly", "phac_cndss_annual",
+    ]
     assert canonicalize_task_source("all", country_code="CA") == (
         "ca_phac_respiratory_weekly"
     )

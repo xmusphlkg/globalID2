@@ -1698,6 +1698,22 @@
       "daily_time": "10:15",
       "timezone": "Asia/Kabul",
       "enabled_by_default": false
+    },
+    {
+      "country_code": "CA",
+      "scope": "ca_phac_measles_weekly",
+      "source_id": "SRC_CA_PHAC_MEASLES",
+      "publisher": "Public Health Agency of Canada (PHAC)",
+      "official_url": "https://health-infobase.canada.ca/measles-rubella/",
+      "archive_url": "https://health-infobase.canada.ca/measles-rubella/",
+      "discovery_urls": [
+        "https://health-infobase.canada.ca/measles-rubella/"
+      ],
+      "cadence": "weekly",
+      "refresh_strategy": "versioned_official_resource_full_replay",
+      "refresh_years": 1,
+      "daily_time": "08:30",
+      "timezone": "America/Toronto"
     }
   ]
 }

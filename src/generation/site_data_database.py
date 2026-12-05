@@ -138,6 +138,17 @@ async def ensure_standard_country_rows(
                 "notes": bootstrap.get("notes"),
             },
         )
+        if code == "CA-ON":
+            # Migration 0015 defaulted Ontario's relational geography to country.
+            await session.execute(
+                text("""
+                    UPDATE countries SET location_type = :kind, parent_code = :parent
+                    WHERE code = :code AND (
+                        location_type IS DISTINCT FROM :kind OR parent_code IS DISTINCT FROM :parent
+                    )
+                """),
+                {"code": code, "kind": bootstrap["location_type"], "parent": bootstrap["parent_country_code"]},
+            )
         await ensure_country_scope(
             session,
             scope_code=profile.code,

@@ -87,9 +87,13 @@ def test_cndss_reviewed_contract_is_complete_and_projection_safe() -> None:
 
 def test_canada_national_pipeline_is_registered_separately_from_ontario() -> None:
     config = get_country_bootstrap_config("CA")
-    assert config["crawler_config"]["sources"] == ["ca_phac_respiratory_weekly", "phac_cndss_annual"]
+    assert config["crawler_config"]["sources"] == [
+        "ca_phac_respiratory_weekly", "ca_phac_measles_weekly", "phac_cndss_annual",
+    ]
     assert config["crawler_config"]["public_release_enabled"] is True
-    assert get_expected_scopes_for_country("CA") == ["ca_phac_respiratory_weekly", "phac_cndss_annual"]
+    assert get_expected_scopes_for_country("CA") == [
+        "ca_phac_respiratory_weekly", "ca_phac_measles_weekly", "phac_cndss_annual",
+    ]
     assert canonicalize_task_source("all", country_code="CA") == "ca_phac_respiratory_weekly"
     assert CrawlService._SERIES_SOURCE_IDS["CA"] == "SRC_CA_PHAC_CNDSS"
     assert CrawlService._SERIES_SOURCE_IDS["CA-ON"] == "SRC_CA_ON_PHO_IDTO"
