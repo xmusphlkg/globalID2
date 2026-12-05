@@ -2,6 +2,18 @@
 
 This file records release-level changes to the GIDS application and its data operations. Public-facing multilingual notes are also available in the website Changelog.
 
+## [0.21.4] - 2026-12-05
+
+### Improved
+
+- Prefer the National Disease Control and Prevention Administration’s Chinese bulletin for each reporting month. Check its month and table headers before import. Use an official English report for the same month if the Chinese bulletin is unavailable or fails validation.
+
+### Fixed
+
+- Filled five missing counts in three historical Chinese records using the original Chinese bulletins. Corrected a mapping that had copied mpox counts into the severe fever with thrombocytopenia syndrome series for 15 months.
+- Restored China’s October 2026 national total of 1,337,597 cases and 2,037 deaths after the official bulletin changed its total row label.
+- Recovered 141 monthly records in Brazil and 1,448 source records in Peru. Norway now imports published months when the current month is still pending.
+
 ## [0.21.3] - 2026-11-29
 
 ### Improved

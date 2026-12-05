@@ -14,9 +14,9 @@ operations dashboard, and an Astro public site.
 - [Control center](docs/control-center/README.md): operators, API, deployment and troubleshooting.
 - [Changelog](CHANGELOG.md): version history.
 
-## Version 0.21.3
+## Version 0.21.4
 
-Situation maps group repeated notices by place and reporting period. See the [changelog](CHANGELOG.md) for details.
+China’s national monthly updates now prefer official Chinese bulletins. This release also restores historical surveillance records for Brazil and Peru. [Changelog](CHANGELOG.md)
 
 ## Previous publication work
 

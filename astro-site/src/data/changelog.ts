@@ -3,6 +3,24 @@ export type { ChangeKind, ChangelogSection, ChangelogRelease } from '../lib/chan
 
 export const changelogReleases: ChangelogRelease[] = [
   {
+    version: '0.21.4', date: '2026-12-05',
+    titleEn: 'Chinese national bulletins and historical data corrections',
+    titleZh: '中国月报中文来源与历史数据修复',
+    titleFr: 'Bulletins nationaux chinois et corrections de données historiques',
+    summaryEn: 'Monthly updates for China now use the official Chinese bulletin first and fall back to an official English report for the same month.',
+    summaryZh: '中国月报优先采用国家疾控局中文公告。中文公告无法获取或未通过校验时，采用同月官方英文报告。',
+    summaryFr: 'Les mises à jour mensuelles pour la Chine utilisent en priorité le bulletin officiel en chinois et, si nécessaire, le rapport officiel en anglais du même mois.',
+    sections: [{ kind: 'fixed', labelEn: 'Fixed', labelZh: '修复', labelFr: 'Corrections', items: [{
+      en: 'Restored five missing counts in three Chinese records and corrected 15 months in which mpox cases had also been counted as severe fever with thrombocytopenia syndrome.',
+      zh: '按中文原报补齐 3 条历史记录中的 5 个缺失数值，纠正 15 个月的猴痘数据被重复计入发热伴血小板减少综合征的问题。',
+      fr: 'Cinq valeurs manquantes ont été rétablies dans trois relevés chinois. Pendant 15 mois, des cas de mpox avaient aussi été comptés comme des cas de fièvre sévère avec thrombopénie. Ces relevés ont été corrigés.',
+    }, {
+      en: 'Restored China’s October 2026 national total of 1,337,597 cases and 2,037 deaths. Historical updates also recovered 141 monthly records in Brazil and 1,448 source records in Peru.',
+      zh: '补回中国 2026 年 10 月全国合计的 1,337,597 例、死亡 2,037 人。另补回巴西 141 条月度记录和秘鲁 1,448 条来源记录。',
+      fr: 'Le total national chinois d’octobre 2026 a été rétabli à 1 337 597 cas et 2 037 décès. Les mises à jour historiques ont aussi rétabli 141 relevés mensuels au Brésil et 1 448 enregistrements au Pérou.',
+    }] }],
+  },
+  {
     version: '0.21.3', date: '2026-11-29',
     titleEn: 'Clearer situation maps and reporting periods',
     titleZh: '疫情地图与通报统计时段更新',
