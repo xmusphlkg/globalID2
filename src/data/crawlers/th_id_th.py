@@ -16,6 +16,7 @@ from pathlib import PurePosixPath
 from urllib.parse import quote
 
 from .base import BaseCrawler
+from .github_public import configure_session
 
 DEFAULT_SCOPE = "th_id_th_history"
 DEFAULT_SOURCE_NAME = "Thailand ID_TH Weekly Archive"
@@ -125,6 +126,7 @@ def parse_weekly_csv(payload, *, path, commit, blob_sha, retrieved_at=""):
 class ThailandIDTHCrawler(BaseCrawler):
     def __init__(self):
         super().__init__(timeout=90, delay=0.05)
+        configure_session(self.session)
         self.session.headers.update({"Accept": "application/vnd.github+json"})
 
     async def crawl(self, **kwargs):

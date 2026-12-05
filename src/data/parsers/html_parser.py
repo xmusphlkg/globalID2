@@ -99,7 +99,11 @@ class HTMLTableParser(BaseParser):
                 raise ValueError("Upstream blocked: Security Verification challenge page")
             
             # 提取表格
-            tables = self._embedded_cdc_tables(soup, url=url, language=language) or soup.find_all("table")
+            government_report = language == "zh" and kwargs.get("source") == "Gov Data"
+            if government_report:
+                tables = self.government_monthly_tables(soup, kwargs.get("date"))
+            else:
+                tables = self._embedded_cdc_tables(soup, url=url, language=language) or soup.find_all("table")
             if not tables:
                 return ParseResult(
                     source_url=url,
@@ -112,7 +116,7 @@ class HTMLTableParser(BaseParser):
             # Layout/template tables can precede the actual surveillance table.
             df = pd.DataFrame()
             for table in tables:
-                candidate = self._extract_table_data(table)
+                candidate = self._extract_table_data(table, allow_implicit_body=government_report)
                 if not candidate.empty:
                     df = candidate
                     break
@@ -163,10 +167,31 @@ class HTMLTableParser(BaseParser):
             )
 
     @staticmethod
+    def government_monthly_tables(soup, date):
+        if not date or not soup.title:
+            return []
+        title = re.sub(r"\s+", "", soup.title.get_text(strip=True))
+        if not re.search(rf"(?<!\d){date.year}年0?{date.month}月全国(?:法定)?传染病疫情概况", title):
+            return []
+        tables = []
+        for table in soup.find_all("table"):
+            rows = table.find_all("tr")
+            if len(rows) < 2:
+                continue
+            columns = [re.sub(r"\s+", "", cell.get_text(strip=True))
+                       for cell in rows[0].find_all(["td", "th"], recursive=False)]
+            if (len(columns) == 3 and columns[0] == "病名" and columns[1] == "发病数"
+                    and re.fullmatch(r"死亡数[0-9*＊¹²³]*", columns[2])):
+                tables.append(table)
+        return tables if len(tables) == 1 else []
+
+    @staticmethod
     def is_security_verification(content: str) -> bool:
         soup = BeautifulSoup(content, "html.parser")
         title = soup.title.get_text(" ", strip=True).casefold() if soup.title else ""
-        return title == "security verification" or bool(soup.select_one("#captcha-container, #tianai-captcha-slider"))
+        return title in {"security verification", "checking your browser - recaptcha"} or bool(
+            soup.select_one("#captcha-container, #tianai-captcha-slider")
+        )
 
     @staticmethod
     def _embedded_cdc_tables(soup, *, url: str, language: str):
@@ -214,7 +239,7 @@ class HTMLTableParser(BaseParser):
             return df.iloc[1:].copy()
         return df.copy()
     
-    def _extract_table_data(self, table) -> pd.DataFrame:
+    def _extract_table_data(self, table, *, allow_implicit_body=False) -> pd.DataFrame:
         """
         Extract row data from a BeautifulSoup table element.
 
@@ -228,9 +253,11 @@ class HTMLTableParser(BaseParser):
         
         # 只提取表体数据，忽略表头和表尾
         tbody = table.find("tbody")
-        if tbody:
-            rows = tbody.find_all("tr")
+        if tbody or allow_implicit_body:
+            rows = (tbody or table).find_all("tr")
             for tr in rows:
+                if not tbody and tr.find_parent(["thead", "tfoot"]):
+                    continue
                 cells = tr.find_all("td")
                 if cells:
                     row = []
@@ -360,8 +387,11 @@ class HTMLTableParser(BaseParser):
             self.logger.warning(f"Insufficient columns: {len(data.columns)}")
             return pd.DataFrame()
         
-        # Remove summary rows ("合计" = total)
-        data = data[~data["DiseasesCN"].str.contains("合计", na=False)]
+        # Keep the nationwide A/B/C total. Its newer wording also contains
+        # 合计, which the source uses separately for partial subtotals.
+        native_totals = {"甲乙丙类总计", "甲乙丙类传染病总计", "甲乙丙类传染病合计"}
+        labels = data["DiseasesCN"].str.strip()
+        data = data[~labels.str.contains("合计", na=False) | labels.isin(native_totals)].copy()
 
         # Preserve punctuation and qualifiers exactly as published.  The
         # compatibility columns below may still be cleaned for legacy mapping.
@@ -372,10 +402,8 @@ class HTMLTableParser(BaseParser):
         data["DiseasesCN"] = data["DiseasesCN"].apply(
             lambda x: ''.join(c for c in str(x) if c.isalnum() or c.isspace() or '\u4e00' <= c <= '\u9fff')
         )
-        data["DiseasesCN"] = data["DiseasesCN"].str.replace(
-            "甲乙丙类总计", "合计", regex=False
-        )
         data["DiseasesCN"] = data["DiseasesCN"].str.strip()
+        data.loc[data["DiseasesCN"].isin(native_totals), "DiseasesCN"] = "合计"
         
         # 添加额外的列
         data["DOI"] = metadata.get("doi", "missing")

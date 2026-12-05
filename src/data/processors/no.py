@@ -256,13 +256,14 @@ class NOMonthlyUpdater:
                 include_current_month=self.include_current_month,
                 as_of=as_of,
             )
+            published_months = [m for m in requested_months if m != summary.unpublished_month]
             live_rows = self._filter_rows_for_months(
                 self._load_rows(self.output_csv),
-                requested_months,
+                published_months,
             )
             validate_no_national_rows(
                 live_rows,
-                target_months=set(requested_months),
+                target_months=set(published_months),
                 as_of=as_of,
                 include_current_month=self.include_current_month,
             )

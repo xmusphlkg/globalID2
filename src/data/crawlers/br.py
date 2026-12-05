@@ -40,6 +40,7 @@ DEFAULT_PRELIM_URL = "ftp://ftp.datasus.gov.br/dissemin/publicos/SINAN/DADOS/PRE
 DEFAULT_HISTORY_START_YEAR = 2000
 NTRA_AGGREGATION_VERSION = "ntra-field-sums-v1"
 NATIONAL_PARSER_VERSION = "national-monthly-v1"
+MONTHLY_DATE_FIELDS = ("DT_NOTIFIC", "DT_SIN_PRI", "DT_DIAG", "DT_ACID")
 ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_CACHE_DIR = ROOT / "data" / "cache" / "br" / "sinan_monthly_aggregates"
 
@@ -280,7 +281,7 @@ def _parse_record_date(value: object) -> Optional[date]:
 
 def _select_record_date(record: Dict[str, object], fallback_year: int) -> date:
     """Choose the monthly bucket date for one SINAN microdata record."""
-    for field_name in ("DT_NOTIFIC", "DT_SIN_PRI", "DT_DIAG", "DT_ACID"):
+    for field_name in MONTHLY_DATE_FIELDS:
         parsed = _parse_record_date(record.get(field_name))
         if parsed is not None:
             return date(parsed.year, parsed.month, 1)
@@ -313,15 +314,13 @@ def _load_dbf_records(dbf_path: Path) -> Iterable[Dict[str, object]]:
     from dbfread import DBF, FieldParser
 
     class SINANFieldParser(FieldParser):
-        """Treat malformed SINAN date sentinels as missing values.
-
-        Some DATASUS extracts store unknown dates as ``********``.  dbfread's
-        default parser raises for those values, which otherwise discards the
-        entire annual disease file before the crawler can try another date
-        field or the record-year fallback.
-        """
+        """Decode the dates used to assign a notification month."""
 
         def parseD(self, field, data):  # noqa: N802 - dbfread dispatch API
+            # Legacy specimen, transfer and closure dates can be malformed.
+            # Monthly aggregation only needs the notification and fallback dates.
+            if field.name not in MONTHLY_DATE_FIELDS:
+                return None
             try:
                 return super().parseD(field, data)
             except ValueError:

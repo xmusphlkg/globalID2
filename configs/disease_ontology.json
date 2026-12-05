@@ -25227,6 +25227,7 @@
       "local_labels": [
         "甲乙丙类传染病总计",
         "甲乙丙类总计",
+        "甲乙丙类传染病合计",
         "Total"
       ],
       "frequency": "monthly",
@@ -88636,6 +88637,398 @@
       "status": "active",
       "rollup_policy": "no_auto_rollup",
       "valid_from": "1930-01-01"
+    },
+    {
+      "id": "SER_NO_FHI_ADENOVIRUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "Adenovirus"
+      ],
+      "local_labels": [
+        "Adenovirus"
+      ],
+      "frequency": "monthly",
+      "measure": "case_notifications",
+      "reporting_basis": "national_notifiable_disease_registry",
+      "unit": "count",
+      "definition_version": "NO_FHI_MSIS_Statistikk_source_native_2026_11",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native NO surveillance category retained losslessly pending canonical concept review; no legacy projection or automatic rollup is permitted.",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_NO_FHI_CYTOMEGALOVIRUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "Cytomegalovirus"
+      ],
+      "local_labels": [
+        "Cytomegalovirus"
+      ],
+      "frequency": "monthly",
+      "measure": "case_notifications",
+      "reporting_basis": "national_notifiable_disease_registry",
+      "unit": "count",
+      "definition_version": "NO_FHI_MSIS_Statistikk_source_native_2026_11",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native NO surveillance category retained losslessly pending canonical concept review; no legacy projection or automatic rollup is permitted.",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_NO_FHI_ECOLI_ENTERITIS_EXCL_EHEC_HUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "E. coli-enteritt (unntatt EHEC-infeksjon og HUS)"
+      ],
+      "local_labels": [
+        "E. coli-enteritt (unntatt EHEC-infeksjon og HUS)"
+      ],
+      "frequency": "monthly",
+      "measure": "case_notifications",
+      "reporting_basis": "national_notifiable_disease_registry",
+      "unit": "count",
+      "definition_version": "NO_FHI_MSIS_Statistikk_source_native_2026_11",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native NO surveillance category retained losslessly pending canonical concept review; no legacy projection or automatic rollup is permitted.",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_NO_FHI_EHEC_AND_HUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "EHEC-infeksjon og HUS"
+      ],
+      "local_labels": [
+        "EHEC-infeksjon og HUS"
+      ],
+      "frequency": "monthly",
+      "measure": "case_notifications",
+      "reporting_basis": "national_notifiable_disease_registry",
+      "unit": "count",
+      "definition_version": "NO_FHI_MSIS_Statistikk_source_native_2026_11",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native NO surveillance category retained losslessly pending canonical concept review; no legacy projection or automatic rollup is permitted.",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_NO_FHI_ENTEROVIRUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "Enterovirus"
+      ],
+      "local_labels": [
+        "Enterovirus"
+      ],
+      "frequency": "monthly",
+      "measure": "case_notifications",
+      "reporting_basis": "national_notifiable_disease_registry",
+      "unit": "count",
+      "definition_version": "NO_FHI_MSIS_Statistikk_source_native_2026_11",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native NO surveillance category retained losslessly pending canonical concept review; no legacy projection or automatic rollup is permitted.",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_NO_FHI_EPSTEIN_BARR_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "Epstein Barr-virus"
+      ],
+      "local_labels": [
+        "Epstein Barr-virus"
+      ],
+      "frequency": "monthly",
+      "measure": "case_notifications",
+      "reporting_basis": "national_notifiable_disease_registry",
+      "unit": "count",
+      "definition_version": "NO_FHI_MSIS_Statistikk_source_native_2026_11",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native NO surveillance category retained losslessly pending canonical concept review; no legacy projection or automatic rollup is permitted.",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_NO_FHI_HERPES_SIMPLEX_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "Herpes simplex"
+      ],
+      "local_labels": [
+        "Herpes simplex"
+      ],
+      "frequency": "monthly",
+      "measure": "case_notifications",
+      "reporting_basis": "national_notifiable_disease_registry",
+      "unit": "count",
+      "definition_version": "NO_FHI_MSIS_Statistikk_source_native_2026_11",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native NO surveillance category retained losslessly pending canonical concept review; no legacy projection or automatic rollup is permitted.",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_NO_FHI_JC_VIRUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "JC virus"
+      ],
+      "local_labels": [
+        "JC virus"
+      ],
+      "frequency": "monthly",
+      "measure": "case_notifications",
+      "reporting_basis": "national_notifiable_disease_registry",
+      "unit": "count",
+      "definition_version": "NO_FHI_MSIS_Statistikk_source_native_2026_11",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native NO surveillance category retained losslessly pending canonical concept review; no legacy projection or automatic rollup is permitted.",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_NO_FHI_JAPANESE_ENCEPHALITIS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "Japansk encefalitt"
+      ],
+      "local_labels": [
+        "Japansk encefalitt"
+      ],
+      "frequency": "monthly",
+      "measure": "case_notifications",
+      "reporting_basis": "national_notifiable_disease_registry",
+      "unit": "count",
+      "definition_version": "NO_FHI_MSIS_Statistikk_source_native_2026_11",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native NO surveillance category retained losslessly pending canonical concept review; no legacy projection or automatic rollup is permitted.",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_NO_FHI_PARECHOVIRUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "Parechovirus"
+      ],
+      "local_labels": [
+        "Parechovirus"
+      ],
+      "frequency": "monthly",
+      "measure": "case_notifications",
+      "reporting_basis": "national_notifiable_disease_registry",
+      "unit": "count",
+      "definition_version": "NO_FHI_MSIS_Statistikk_source_native_2026_11",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native NO surveillance category retained losslessly pending canonical concept review; no legacy projection or automatic rollup is permitted.",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_NO_FHI_SANDFLY_VIRUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "Sandfluevirus"
+      ],
+      "local_labels": [
+        "Sandfluevirus"
+      ],
+      "frequency": "monthly",
+      "measure": "case_notifications",
+      "reporting_basis": "national_notifiable_disease_registry",
+      "unit": "count",
+      "definition_version": "NO_FHI_MSIS_Statistikk_source_native_2026_11",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native NO surveillance category retained losslessly pending canonical concept review; no legacy projection or automatic rollup is permitted.",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_NO_FHI_TICK_BORNE_ENCEPHALITIS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "Skogflåttencefalitt (TBE)"
+      ],
+      "local_labels": [
+        "Skogflåttencefalitt (TBE)"
+      ],
+      "frequency": "monthly",
+      "measure": "case_notifications",
+      "reporting_basis": "national_notifiable_disease_registry",
+      "unit": "count",
+      "definition_version": "NO_FHI_MSIS_Statistikk_source_native_2026_11",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native NO surveillance category retained losslessly pending canonical concept review; no legacy projection or automatic rollup is permitted.",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_NO_FHI_UNSPECIFIED_VIRAL_CNS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "Uspesifisert viral CNS-infeksjon"
+      ],
+      "local_labels": [
+        "Uspesifisert viral CNS-infeksjon"
+      ],
+      "frequency": "monthly",
+      "measure": "case_notifications",
+      "reporting_basis": "national_notifiable_disease_registry",
+      "unit": "count",
+      "definition_version": "NO_FHI_MSIS_Statistikk_source_native_2026_11",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native NO surveillance category retained losslessly pending canonical concept review; no legacy projection or automatic rollup is permitted.",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_NO_FHI_VARICELLA_ZOSTER_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "Varicella zoster-virus"
+      ],
+      "local_labels": [
+        "Varicella zoster-virus"
+      ],
+      "frequency": "monthly",
+      "measure": "case_notifications",
+      "reporting_basis": "national_notifiable_disease_registry",
+      "unit": "count",
+      "definition_version": "NO_FHI_MSIS_Statistikk_source_native_2026_11",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native NO surveillance category retained losslessly pending canonical concept review; no legacy projection or automatic rollup is permitted.",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
     }
   ],
   "availability": [
@@ -121133,6 +121526,160 @@
       "notes": "PHAC CNDSS publishes a national annual count contract; missing source cells remain unknown and explicit zeroes are observations.",
       "missing_value_policy": "missing_is_unknown",
       "valid_from": "1930-01-01"
+    },
+    {
+      "id": "AV_NO_FHI_ADENOVIRUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_NO_FHI_ADENOVIRUS_MONTHLY",
+      "status": "available",
+      "reason_code": "source_category_ingested_pending_concept_review"
+    },
+    {
+      "id": "AV_NO_FHI_CYTOMEGALOVIRUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_NO_FHI_CYTOMEGALOVIRUS_MONTHLY",
+      "status": "available",
+      "reason_code": "source_category_ingested_pending_concept_review"
+    },
+    {
+      "id": "AV_NO_FHI_ECOLI_ENTERITIS_EXCL_EHEC_HUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_NO_FHI_ECOLI_ENTERITIS_EXCL_EHEC_HUS_MONTHLY",
+      "status": "available",
+      "reason_code": "source_category_ingested_pending_concept_review"
+    },
+    {
+      "id": "AV_NO_FHI_EHEC_AND_HUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_NO_FHI_EHEC_AND_HUS_MONTHLY",
+      "status": "available",
+      "reason_code": "source_category_ingested_pending_concept_review"
+    },
+    {
+      "id": "AV_NO_FHI_ENTEROVIRUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_NO_FHI_ENTEROVIRUS_MONTHLY",
+      "status": "available",
+      "reason_code": "source_category_ingested_pending_concept_review"
+    },
+    {
+      "id": "AV_NO_FHI_EPSTEIN_BARR_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_NO_FHI_EPSTEIN_BARR_MONTHLY",
+      "status": "available",
+      "reason_code": "source_category_ingested_pending_concept_review"
+    },
+    {
+      "id": "AV_NO_FHI_HERPES_SIMPLEX_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_NO_FHI_HERPES_SIMPLEX_MONTHLY",
+      "status": "available",
+      "reason_code": "source_category_ingested_pending_concept_review"
+    },
+    {
+      "id": "AV_NO_FHI_JC_VIRUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_NO_FHI_JC_VIRUS_MONTHLY",
+      "status": "available",
+      "reason_code": "source_category_ingested_pending_concept_review"
+    },
+    {
+      "id": "AV_NO_FHI_JAPANESE_ENCEPHALITIS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_NO_FHI_JAPANESE_ENCEPHALITIS_MONTHLY",
+      "status": "available",
+      "reason_code": "source_category_ingested_pending_concept_review"
+    },
+    {
+      "id": "AV_NO_FHI_PARECHOVIRUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_NO_FHI_PARECHOVIRUS_MONTHLY",
+      "status": "available",
+      "reason_code": "source_category_ingested_pending_concept_review"
+    },
+    {
+      "id": "AV_NO_FHI_SANDFLY_VIRUS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_NO_FHI_SANDFLY_VIRUS_MONTHLY",
+      "status": "available",
+      "reason_code": "source_category_ingested_pending_concept_review"
+    },
+    {
+      "id": "AV_NO_FHI_TICK_BORNE_ENCEPHALITIS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_NO_FHI_TICK_BORNE_ENCEPHALITIS_MONTHLY",
+      "status": "available",
+      "reason_code": "source_category_ingested_pending_concept_review"
+    },
+    {
+      "id": "AV_NO_FHI_UNSPECIFIED_VIRAL_CNS_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_NO_FHI_UNSPECIFIED_VIRAL_CNS_MONTHLY",
+      "status": "available",
+      "reason_code": "source_category_ingested_pending_concept_review"
+    },
+    {
+      "id": "AV_NO_FHI_VARICELLA_ZOSTER_MONTHLY",
+      "source_id": "SRC_NO_FHI_MSIS",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_NO_FHI_VARICELLA_ZOSTER_MONTHLY",
+      "status": "available",
+      "reason_code": "source_category_ingested_pending_concept_review"
     }
   ],
   "source_documents": [

@@ -109,6 +109,7 @@ class NOFetchSummary:
     diagnoses_requested: int
     source_url: str
     contract_version: str = OBSERVED_CONTRACT_VERSION
+    unpublished_month: Optional[Tuple[int, int]] = None
 
 
 def _norm_text(value: object) -> str:
@@ -371,6 +372,9 @@ def validate_no_national_rows(
 
 class NorwayMSISCrawler(BaseCrawler):
     """Crawler for FHI's national MSIS monthly statistics endpoint."""
+
+    # Only the Statistikk catalog declares the months available across all tables.
+    latest_catalog_month: Optional[str] = None
 
     SOURCE_URL = DEFAULT_PORTAL_URL
 
@@ -710,14 +714,27 @@ class NorwayMSISCrawler(BaseCrawler):
                 )
             )
 
-        # A full-catalog fetch should cover every requested month.  Narrow
+        current_month = _month_key(today)
+        unpublished_month = None
+        published_months = target_months
+        if (
+            current_month in target_months
+            and self.latest_catalog_month is not None
+            and self.latest_catalog_month < today.strftime("%Y-%m")
+        ):
+            unpublished_month = current_month
+            published_months = target_months - {current_month}
+            if not published_months:
+                raise ValueError(f"FHI MSIS has not published the requested month {today:%Y-%m}")
+
+        # A full-catalog fetch should cover every requested published month. Narrow
         # diagnosis extracts may legitimately be empty when the condition had
         # no observations in the requested year, so do not assert coverage for
         # those diagnostic calls.
         if diagnosis_codes is None:
             validate_no_national_rows(
                 live_rows,
-                target_months=target_months,
+                target_months=published_months,
                 as_of=today,
                 include_current_month=include_current_month,
             )
@@ -728,7 +745,6 @@ class NorwayMSISCrawler(BaseCrawler):
                 include_current_month=include_current_month,
             )
 
-        current_month = _month_key(today)
         current_rows = [
             row
             for row in live_rows
@@ -745,6 +761,10 @@ class NorwayMSISCrawler(BaseCrawler):
                 for row in live_rows
                 if _month_key(date.fromisoformat(row["Date"])) != current_month
             ]
+            if diagnosis_codes is None:
+                unpublished_month = current_month
+                if not live_rows:
+                    raise ValueError(f"FHI MSIS only returned zero placeholders for {today:%Y-%m}")
 
         existing_rows = self._read_existing_rows(Path(output_csv))
         preserved: List[Dict[str, str]] = []
@@ -772,6 +792,7 @@ class NorwayMSISCrawler(BaseCrawler):
             years_fetched=len(years),
             diagnoses_requested=len(diagnoses),
             source_url=self.portal_url,
+            unpublished_month=unpublished_month,
         )
 
     async def crawl(self, **kwargs: Any) -> List[CrawlerResult]:

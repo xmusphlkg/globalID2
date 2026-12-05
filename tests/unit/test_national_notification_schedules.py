@@ -13,7 +13,7 @@ HALF_HOUR_JOB_IDS = {
     "th-dds-tableau-daily", "th-dds-weekly-daily", "th-doe506-daily",
     "th-id-th-history-daily", "my-moh-std-daily", "nl-rivm-notifiable-daily",
     "my-idengue-daily", "my-who-flunet-daily", "my-who-gho-daily",
-    "nl-rivm-virological-daily", "nl-rivm-respiratory-daily",
+    "nl-rivm-virological-daily",
 }
 
 
@@ -42,7 +42,8 @@ def test_jobs_have_distinct_sources_and_publication_checks():
         "my-moh-std-daily", "nl-rivm-notifiable-daily", "my-idengue-daily", "my-who-flunet-daily",
         "my-who-gho-daily", "nl-rivm-virological-daily", "nl-rivm-respiratory-daily",
     }
-    assert {value["daily_time"] for value in desired.values()} == {None}
+    respiratory = desired["nl-rivm-respiratory-daily"]
+    assert respiratory["daily_time"] == "18:10" and respiratory["interval_minutes"] is None
     for values in desired.values():
         assert canonicalize_task_source(values["source"], country_code=values["country_code"]) == values["source"]
         assert ZoneInfo(values["timezone"])
@@ -50,7 +51,7 @@ def test_jobs_have_distinct_sources_and_publication_checks():
         assert not values["fill_missing"] and not values["force"]
 
 
-def test_all_managed_jobs_use_half_hour_control_plane_intervals():
+def test_other_managed_jobs_use_half_hour_control_plane_intervals():
     desired = setup.desired_jobs()
     for job_id in HALF_HOUR_JOB_IDS:
         assert desired[job_id]["interval_minutes"] == 30

@@ -431,9 +431,24 @@ class DataProcessor:
                 return False
 
         numeric_columns = ["Cases", "Deaths"]
+        rejected_cells = []
+        rejected_rows = set()
         for col in numeric_columns:
             try:
-                df[col] = pd.to_numeric(df[col], errors="coerce")
+                # Preserve officially printed integer thousands separators.
+                # A malformed grouping must never turn into a different count.
+                values = df[col]
+                printed = values.astype("string")
+                grouped = printed.str.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+", na=False)
+                malformed = printed.str.contains(",", regex=False, na=False) & ~grouped
+                for idx in values.index[malformed]:
+                    label = df.loc[idx, "RawDiseaseLabel"] if "RawDiseaseLabel" in df else df.loc[idx, "Diseases"]
+                    rejected_cells.append({"label": str(label), "field": col, "printed": str(values.loc[idx])})
+                    rejected_rows.add(idx)
+                if grouped.any():
+                    values = values.astype("object").copy()
+                    values.loc[grouped] = values.loc[grouped].astype(str).str.replace(",", "", regex=False)
+                df[col] = pd.to_numeric(values, errors="coerce")
                 nan_ratio = df[col].isna().sum() / len(df)
                 if nan_ratio > 0.5:
                     logger.warning(
@@ -442,6 +457,13 @@ class DataProcessor:
                     return False
             except Exception as e:
                 logger.error(f"[DataProcessor][{self.country_code}] Validation error | col={col!r} error={e}")
+                return False
+
+        if rejected_rows:
+            df.drop(index=list(rejected_rows), inplace=True)
+            df.attrs["malformed_count_cells"] = rejected_cells
+            logger.warning("China malformed numeric cells excluded from storage: {}", rejected_cells)
+            if df.empty:
                 return False
 
         for col in numeric_columns:

@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+from src.data.crawlers.github_public import api_get, repository_snapshot
 from src.data.crawlers.ecdc_respiratory import DEFAULT_SCOPE, DATASETS, TREE_URL, REPOSITORY, ECDCRespiratoryCrawler, parse_csv
 from src.services.ingestion.artifacts import read_artifact
 
@@ -34,8 +35,8 @@ def _cached_file(directory, name):
         return None
 
 
-def _save_cached_file(directory, name, payload, retrieved_at):
-    receipt = {"sha256": hashlib.sha256(payload).hexdigest(), "byte_size": len(payload), "retrieved_at": retrieved_at}
+def _save_cached_file(directory, name, payload, retrieved_at, **metadata):
+    receipt = {"sha256": hashlib.sha256(payload).hexdigest(), "byte_size": len(payload), "retrieved_at": retrieved_at, **metadata}
     _atomic_write(directory / (name + ".bin"), payload)
     _atomic_write(directory / (name + ".json"), json.dumps(receipt).encode())
     return receipt
@@ -59,18 +60,19 @@ def cached_capture(crawler, *, cache_directory=CACHE_DIRECTORY, now=None):
         if cached:
             payload, receipt, captured = cached
             try:
-                fresh = 0 <= (moment - captured).total_seconds() < TREE_TTL_SECONDS
+                # Older branch-based receipts lack the immutable root-tree URL.
+                fresh = bool(receipt.get("source_url")) and 0 <= (moment - captured).total_seconds() < TREE_TTL_SECONDS
                 if fresh:
                     tree_paths(json.loads(payload))
             except (ValueError, KeyError, TypeError):
                 fresh = False
         if not fresh:
             # Never fall back to an expired tree when this request fails.
-            payload = crawler.get(TREE_URL).content
+            _, _, tree_url, payload = repository_snapshot(crawler, REPOSITORY, directory / "pinned")
             tree_paths(json.loads(payload))
-            receipt = _save_cached_file(directory, "tree", payload, moment.isoformat())
+            receipt = _save_cached_file(directory, "tree", payload, moment.isoformat(), source_url=tree_url)
         tree = json.loads(payload)
-        result = [(payload, TREE_URL, "ecdc_respiratory_tree", {"retrieved_at": receipt["retrieved_at"]})]
+        result = [(payload, receipt.get("source_url", TREE_URL), "ecdc_respiratory_tree", {"retrieved_at": receipt["retrieved_at"]})]
         for path, item in tree_paths(tree).items():
             sha = item["sha"]
             if not re.fullmatch(r"[a-f0-9]{40}", sha) or not isinstance(item.get("size"), int) or item["size"] < 0:
@@ -83,7 +85,7 @@ def cached_capture(crawler, *, cache_directory=CACHE_DIRECTORY, now=None):
                 digest = hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest()
                 valid = digest == sha and len(raw) == item["size"]
             if not valid:
-                raw = blob_payload(json.loads(crawler.get(url).content), sha)
+                raw = blob_payload(json.loads(api_get(crawler, url).content), sha)
                 if len(raw) != item["size"]:
                     raise ValueError("ECDC blob size contradicts current official tree")
                 blob_receipt = _save_cached_file(directory, sha, raw, moment.isoformat())
@@ -128,9 +130,11 @@ async def collect(writer, *, country_code=None, source=DEFAULT_SCOPE, **options)
 def organize(artifacts, *, updater, source=DEFAULT_SCOPE, **options):
     updater.normalize_source(source)
     trees = [a for a in artifacts if a.kind == "ecdc_respiratory_tree"]
-    if len(trees) != 1 or trees[0].source_url != TREE_URL:
+    if len(trees) != 1:
         raise ValueError("Exactly one captured official ECDC tree is required")
     tree = json.loads(read_artifact(trees[0])); expected = tree_paths(tree)
+    if trees[0].source_url not in {TREE_URL, TREE_URL.replace("/trees/main?", f"/trees/{tree['sha']}?")}:
+        raise ValueError("Unexpected ECDC discovery tree URL")
     blobs = [a for a in artifacts if a.kind == "ecdc_respiratory_blob"]
     bypath = {a.metadata_.get("path"): a for a in blobs}
     if len(blobs) != len(bypath) or set(bypath) != set(expected):

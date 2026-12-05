@@ -45,6 +45,8 @@ class DiseaseMapperDB:
     
     def __init__(self, country_code: str):
         self.country_code = country_code.upper() if country_code else country_code
+        # Unscoped English callers may use the shared CN dictionary only.
+        self.source_id = "*" if self.country_code == "CN_EN" else None
         self._local_cache = {}   # in-memory cache for local-name lookups
         self._standard_cache = {}  # in-memory cache for standard-name lookups
         self.defer_writes = False
@@ -72,30 +74,42 @@ class DiseaseMapperDB:
             return self._local_cache[cache_key]
         
         async with get_db() as db:
-            result = await db.execute(
-                text("""
-                    SELECT disease_id, usage_count
-                    FROM disease_mappings
-                    WHERE country_code = :country
-                      AND local_name = :name
-                      AND is_active = true
+            parameters = {"country": self.country_code, "name": local_name}
+            if self.source_id:
+                parameters["source_id"] = self.source_id
+                query = """
+                    SELECT disease_id, usage_count, id FROM disease_mappings
+                    WHERE country_code = :country AND local_name = :name AND is_active
+                      AND source_id IN (:source_id, '*')
+                    ORDER BY (source_id = :source_id) DESC, priority DESC, usage_count DESC
+                    LIMIT 1
+                """
+            else:
+                query = """
+                    SELECT disease_id, usage_count FROM disease_mappings
+                    WHERE country_code = :country AND local_name = :name AND is_active
                     ORDER BY priority DESC, usage_count DESC
                     LIMIT 1
-                """),
-                {"country": self.country_code, "name": local_name}
-            )
+                """
+            result = await db.execute(text(query), parameters)
             row = result.fetchone()
             
             if row:
                 disease_id = row[0]
                 if self.defer_writes:
-                    self.pending_effects.append({"kind": "usage", "country": self.country_code, "name": str(local_name)})
+                    effect = {"kind": "usage", "country": self.country_code, "name": str(local_name)}
+                    if self.source_id:
+                        effect["mapping_id"] = row[2]
+                    self.pending_effects.append(effect)
                     self._local_cache[cache_key] = disease_id
                     return disease_id
                 
                 # 更新使用统计（异步，不阻塞）
                 try:
-                    await db.execute(text("""
+                    if self.source_id:
+                        await db.execute(text("UPDATE disease_mappings SET usage_count=usage_count+1, last_used_at=CURRENT_TIMESTAMP WHERE id=:id"), {"id": row[2]})
+                    else:
+                        await db.execute(text("""
                         UPDATE disease_mappings
                         SET usage_count = usage_count + 1,
                             last_used_at = CURRENT_TIMESTAMP

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from src.data.crawlers.ng import HISTORY_START_YEAR, DEFAULT_SCOPE, SITREP_URL, WEEKLY_URL, NigeriaNCDCCrawler, discover_categories, discover_reports, discover_weekly_pages, parse_report
 from src.services.ingestion.artifacts import read_artifact
+from src.services.ingestion_resilience import classify_ingestion_failure
 
 
 async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR, end_year=None, capture_manifest_path=None, **options):
@@ -68,15 +69,23 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=HISTORY_START_YEAR
                 else:
                     selected.append(report)
             reports = selected
-        for report in reports:
+        deferred = []
+        async def download(report, *, retry_later):
             try:
                 response = await asyncio.to_thread(crawler.get, report["url"])
                 if not response.content.startswith(b"%PDF"):
                     raise ValueError("Non-PDF NCDC response")
             except Exception as exc:
-                failures.append(report | {"error": str(exc)})
-                continue
+                if retry_later and classify_ingestion_failure(exc).retryable:
+                    deferred.append(report)
+                else:
+                    failures.append(report | {"error": str(exc)})
+                return
             await writer.write(response.content, source_url=response.url, kind="ng_ncdc_pdf", metadata={"report": report, "retrieved_at": datetime.now(timezone.utc).isoformat()})
+        for report in reports:
+            await download(report, retry_later=True)
+        for report in deferred:
+            await download(report, retry_later=False)
         await writer.write(json.dumps({"reports": reports, "failed_downloads": failures, "mode": "live", "requested_start_year": start_year, "excluded_older_reports": excluded}).encode(), source_url=WEEKLY_URL, kind="ng_ncdc_plan")
         return writer.artifacts
     finally:

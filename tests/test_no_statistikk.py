@@ -38,15 +38,15 @@ def cube(body):
                       for coords in itertools.product(*values)], 'status': ''}
 
 
-def metadata(table_id, names):
-    choices = {'diagnose': names, MONTH_DIMENSION: ['2026-09', '2026-10', '2026-11', '2026-12'],
+def metadata(table_id, names, months):
+    choices = {'diagnose': names, MONTH_DIMENSION: months,
                **{k: [v] for k, v in TOTALS.items()}}
     return {'tableId': table_id, 'dimensions': {'dimensions': [
         {'code': k, 'categories': [{'value': v, 'label': v, 'children': []} for v in values]}
         for k, values in choices.items()]}}
 
 
-def install(monkeypatch, *, conflict=False):
+def install(monkeypatch, *, conflict=False, months=('2026-09', '2026-10', '2026-11', '2026-12')):
     posted = []
 
     def response(url, payload):
@@ -67,9 +67,9 @@ def install(monkeypatch, *, conflict=False):
                 {'name': 'Antall isolater per måned', 'routerLink': '/msis/not-cases'},
             ]}]}
         elif url.endswith('/group-a'):
-            payload = metadata(10, ['Difteri', 'Kikhoste', 'Tuberkulose - forebyggende behandling'])
+            payload = metadata(10, ['Difteri', 'Kikhoste', 'Tuberkulose - forebyggende behandling'], months)
         elif url.endswith('/group-b'):
-            payload = metadata(11, ['Kikhoste'])
+            payload = metadata(11, ['Kikhoste'], months)
         else:
             pytest.fail(f'unexpected metadata request: {url}')
         return response(url, payload)
@@ -95,6 +95,19 @@ def test_jsonstat_respects_dimension_order_and_explicit_zero():
     assert missing == []
     assert sorted(values) == [('Difteri', '2026-09', 0), ('Difteri', '2026-10', 0),
                               ('Kikhoste', '2026-09', 12), ('Kikhoste', '2026-10', 12)]
+
+
+def test_split_statistikk_diagnoses_keep_independent_source_series():
+    from src.ontology import load_disease_ontology
+
+    series = load_disease_ontology().to_dict()['source_series']
+    labels = {'E. coli-enteritt (unntatt EHEC-infeksjon og HUS)', 'EHEC-infeksjon og HUS'}
+    matched = [s for s in series if s['source_id'] == 'SRC_NO_FHI_MSIS'
+               and labels.intersection(s['local_codes'])]
+    assert {tuple(s['local_codes']) for s in matched} == {(label,) for label in labels}
+    assert len({s['id'] for s in matched}) == 2
+    assert all(s['mapping_relation'] == 'unmapped' and s['aggregation_policy'] == 'non_additive'
+               and not s.get('concept_id') for s in matched)
 
 
 def test_missing_sparse_and_suppressed_values_are_not_zero():
@@ -215,6 +228,56 @@ def test_invalid_live_window_is_not_used_after_postparse_validation(tmp_path, mo
         today_provider=lambda: date(2026, 11, 23), include_current_month=True)
     with pytest.raises(ValueError, match='missing requested.*2026-11'):
         updater.refresh_source(months=[(2026, 10), (2026, 11)])
+
+
+def test_catalog_lag_retains_closed_revisions_and_omits_cached_open_month(tmp_path, monkeypatch):
+    posted = install(monkeypatch, months=['2026-11'])
+    output = tmp_path / 'source.csv'
+    NorwayStatisticsCrawler._write_rows(output, [{
+        'Date': '2026-12-01', 'RawDiseaseLabel': 'Difteri', 'DiseaseCode': 'Difteri',
+        'Cases': '9', 'DataStatus': 'provisional',
+    }])
+    updater = NOMonthlyUpdater(output_csv=output, today_provider=lambda: date(2026, 12, 5),
+                               include_current_month=True)
+    result = updater.refresh_source(months=[(2026, 11), (2026, 12)])
+    assert posted
+    assert result.source_audit['unpublished_current_month'] == '2026-12'
+    assert result.source_audit['status'] == 'partial'
+    assert {row['Date'] for row in result.rows} == {'2026-11-01'}
+    assert result.store_rows == result.rows
+    assert {row['Date'] for row in updater._load_rows(output)} == {'2026-11-01'}
+    with pytest.raises(ValueError, match='missing requested national month.*2026-10'):
+        updater.refresh_source(months=[(2026, 10), (2026, 11), (2026, 12)])
+
+
+def test_unpublished_current_month_alone_cannot_refresh_empty_batch(tmp_path, monkeypatch):
+    install(monkeypatch, months=['2026-11'])
+    updater = NOMonthlyUpdater(output_csv=tmp_path / 'source.csv', today_provider=lambda: date(2026, 12, 5),
+                               include_current_month=True)
+    with pytest.raises(ValueError, match='has not published.*2026-12'):
+        updater.refresh_source(months=[(2026, 12)])
+    assert not updater.output_csv.exists()
+
+
+def test_explicit_zero_panel_in_open_month_does_not_discard_closed_months(tmp_path, monkeypatch):
+    install(monkeypatch, months=['2026-11', '2026-12'])
+    real_cube = cube
+
+    def with_provisional_zeroes(body):
+        payload = real_cube(body)
+        axes = [payload['dimension'][code]['category']['index'] for code in payload['id']]
+        month_axis = payload['id'].index(MONTH_DIMENSION)
+        for i, coords in enumerate(itertools.product(*axes)):
+            if coords[month_axis] == '2026-12':
+                payload['value'][i] = 0
+        return payload
+
+    monkeypatch.setitem(globals(), 'cube', with_provisional_zeroes)
+    updater = NOMonthlyUpdater(output_csv=tmp_path / 'source.csv', today_provider=lambda: date(2026, 12, 5),
+                               include_current_month=True)
+    result = updater.refresh_source(months=[(2026, 11), (2026, 12)])
+    assert result.source_audit['unpublished_current_month'] == '2026-12'
+    assert {row['Date'] for row in result.store_rows} == {'2026-11-01'}
 
 
 def test_modern_save_raw_records_post_body_and_contract(tmp_path, monkeypatch):

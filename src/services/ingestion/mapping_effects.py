@@ -8,7 +8,12 @@ async def persist_mapping_effects(db, effects):
     for effect in effects:
         country_scope = effect["country"]
         parameters = {"country": country_scope, "name": effect["name"]}
-        if effect["kind"] == "usage":
+        if effect["kind"] == "usage" and effect.get("mapping_id") is not None:
+            await db.execute(text("""
+                UPDATE disease_mappings SET usage_count = usage_count + 1, last_used_at = CURRENT_TIMESTAMP
+                WHERE id = :mapping_id
+            """), {"mapping_id": effect["mapping_id"]})
+        elif effect["kind"] == "usage":
             await db.execute(text("""
                 UPDATE disease_mappings
                 SET usage_count = usage_count + 1, last_used_at = CURRENT_TIMESTAMP

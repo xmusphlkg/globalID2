@@ -11,8 +11,9 @@ import json
 from pathlib import Path
 import re
 
+from src.data.crawlers.github_public import public_get, repository_snapshot
 from src.data.crawlers.th_id_th import (
-    API_URL, DEFAULT_SCOPE, EXCLUDED_STEMS, IDTHContractError, REPOSITORY,
+    DEFAULT_SCOPE, EXCLUDED_STEMS, IDTHContractError, REPOSITORY,
     ThailandIDTHCrawler, git_blob_sha, parse_weekly_csv, raw_url, selected_files, source_file,
 )
 from src.data.processors.th_id_th import ThailandIDTHHistoryUpdater
@@ -40,19 +41,12 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=2020, end_year=Non
     crawler = ThailandIDTHCrawler()
     retrieved_at = datetime.now(timezone.utc).isoformat()
     try:
-        response = await asyncio.to_thread(crawler.get, API_URL + "/commits/main")
-        commit_payload = response.content
-        head = json.loads(commit_payload)
-        commit, tree_sha = head["sha"], head["commit"]["tree"]["sha"]
-        if not all(re.fullmatch(r"[0-9a-f]{40}", value) for value in (commit, tree_sha)):
-            raise IDTHContractError("Invalid upstream Git commit/tree identity")
-        await writer.write(commit_payload, source_url=API_URL + "/commits/main", kind="archive_json", metadata={"endpoint": "repository_commit", "retrieved_at": retrieved_at})
-        tree_url = API_URL + f"/git/trees/{tree_sha}?recursive=1"
-        response = await asyncio.to_thread(crawler.get, tree_url)
-        tree_payload = response.content
-        tree = json.loads(tree_payload)
-        if tree["sha"] != tree_sha:
-            raise IDTHContractError("Captured tree differs from pinned commit tree")
+        commit_url, commit_payload, tree_url, tree_payload = await asyncio.to_thread(
+            repository_snapshot, crawler, REPOSITORY.removeprefix("https://github.com/"), CACHE_ROOT.parent / "metadata",
+        )
+        head, tree = json.loads(commit_payload), json.loads(tree_payload)
+        commit, tree_sha = head["sha"], tree["sha"]
+        await writer.write(commit_payload, source_url=commit_url, kind="archive_json", metadata={"endpoint": "repository_commit", "retrieved_at": retrieved_at})
         await writer.write(tree_payload, source_url=tree_url, kind="archive_json", metadata={"endpoint": "repository_tree", "commit": commit})
         selected = [item for item in selected_files(tree) if int(start_year) <= source_file(item["path"])[0] <= int(end_year or datetime.now(timezone.utc).year)]
         downloaded, reused, excluded = 0, 0, []
@@ -68,7 +62,7 @@ async def collect(writer, *, source=DEFAULT_SCOPE, start_year=2020, end_year=Non
                         continue
                     payload = await asyncio.to_thread(cached_blob, item, archive_root=archive_root)
                     if payload is None:
-                        response = await asyncio.to_thread(crawler.get, raw_url(commit, item["path"]))
+                        response = await asyncio.to_thread(public_get, crawler, raw_url(commit, item["path"]))
                         payload = response.content
                         if len(payload) != item["size"] or git_blob_sha(payload) != item["sha"]:
                             raise IDTHContractError(f"Downloaded archive blob integrity mismatch: {item['path']}")

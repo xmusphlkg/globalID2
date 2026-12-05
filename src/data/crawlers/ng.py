@@ -488,6 +488,38 @@ def _parse_covid_tables(pages, report, source_hash):
     return rows, {"year": year, "week": week, "report_date": when.isoformat(), "parsed_categories": ["covid_19"], "issues": issues, "coverage": "verified national COVID table totals and explicitly published daily vectors; active-case estimates, contacts and state/age/sex tables retained in raw archive"}
 
 
+def _yellow_fever_compact_counts(sections, *, year, month, report, source_hash):
+    """Read national suspected counts with missing word spaces in PDF text."""
+    month_name = calendar.month_name[month].lower()
+    last_day = calendar.monthrange(year, month)[1]
+    month_end = rf"{last_day}(?:st|nd|rd|th){month_name}{year}\b"
+    first_month = rf"1st(?:{month_name}{year})?"
+    monthly_period = rf"reportingperiod:{first_month}[-–]{month_end}"
+    cumulative_heading = rf"^(?:{year})?[-–]{month_end}"
+    cumulative_body = rf"cumulativelyfrom1stjanuary{year}[-–]{month_end}"
+    rows, issues = [], []
+    for cumulative, text in enumerate(sections):
+        compact = re.sub(r"\s+", "", text.lower())
+        period = "year_to_date" if cumulative else "monthly"
+        if cumulative:
+            dates_match = re.search(cumulative_heading, compact) and re.search(cumulative_body, compact)
+        else:
+            dates_match = re.search(monthly_period, compact)
+        counts = re.findall(
+            r"atotalof(\d{1,3}(?:,\d{3})+|\d+)suspectedcases(?:were|havebeen)reportedfrom"
+            r"\d+(?:localgovernmentareas|lgas)", compact,
+        )
+        if not dates_match or len(counts) != 1:
+            issues.append({"period": period, "error": "Report interval or unique national suspected count unverified"})
+            continue
+        rows.append(_monthly_row("Yellow Fever", "suspected", _count(counts[0]), year=year,
+            month=month, report=report, source_hash=source_hash, cumulative=bool(cumulative)))
+    if not rows:
+        raise NigeriaNCDCContractError("Yellow fever national suspected totals lack a verified reporting interval")
+    return rows, {"year": year, "month": month, "parsed_categories": ["yellow_fever"],
+        "issues": issues, "coverage": "explicit national suspected totals with independently verified monthly or year-to-date intervals"}
+
+
 def _parse_yellow_fever_monthly(pages, report, source_hash):
     flat = " ".join("\n".join(pages[:2]).split())
     heading = re.search(r"REPORTING MONTH:\s*([A-Za-z]+)\s+(20\d{2})", flat, re.I)
@@ -498,11 +530,12 @@ def _parse_yellow_fever_monthly(pages, report, source_hash):
     sections = re.split(r"CUMULATIVE FOR\s*1\s*ST\s+JANUARY", flat, maxsplit=1, flags=re.I)
     if len(sections) != 2:
         raise NigeriaNCDCContractError("Yellow fever monthly and YTD sections are not separable")
+    suspected_pattern = r"A total of\s*([\d,]+)\s+suspected cases"
+    if not all(re.search(suspected_pattern, section, re.I) for section in sections):
+        return _yellow_fever_compact_counts(sections, year=year, month=month, report=report, source_hash=source_hash)
     rows = []
     for section, cumulative in zip(sections, [False, True]):
-        suspected = re.search(r"A total of\s*([\d,]+)\s+suspected cases", section, re.I)
-        if not suspected:
-            raise NigeriaNCDCContractError("Yellow fever suspected-count statement missing")
+        suspected = re.search(suspected_pattern, section, re.I)
         rows.append(_monthly_row("Yellow Fever", "suspected", _count(suspected[1]), year=year, month=month, report=report, source_hash=source_hash, cumulative=cumulative))
         zero_confirmed = re.search(r"No confirmed case was (?:recorded|reported)", section, re.I)
         confirmed = re.search(r"\(([\d,]+)\)\s+confirmed cases?\s+(?:were|was)\s+(?:recorded|reported)", section, re.I)
@@ -782,12 +815,17 @@ class NigeriaNCDCCrawler(BaseCrawler):
         super().__init__(timeout=60, delay=0.15, **kwargs)
 
     def get(self, url, **kwargs):
-        kwargs["headers"] = {"Connection": "close", **kwargs.get("headers", {})}
+        # The archive contains over a thousand PDFs on the same host. Reuse the
+        # TLS session, but retry an empty 200 on a fresh connection.
         for attempt in range(3):
+            if attempt:
+                self.session.close()
+                kwargs["headers"] = {**kwargs.get("headers", {}), "Connection": "close"}
             response = super().get(url, **kwargs)
-            if response.content:
+            body = response.content
+            if body and (not body.startswith(b"%PDF") or b"%%EOF" in body[-65536:]):
                 return response
-        raise NigeriaNCDCContractError("NCDC returned three empty HTTP 200 responses")
+        raise NigeriaNCDCContractError("NCDC returned empty or truncated content after three attempts")
 
     async def crawl(self, **kwargs):
         raise NotImplementedError("Use the durable staged NG connector for full-archive collection")

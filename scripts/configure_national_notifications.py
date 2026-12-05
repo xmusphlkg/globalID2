@@ -77,9 +77,9 @@ def desired_jobs() -> dict[str, dict[str, object]]:
             "notes": "Refresh every category in the published rolling virological weekly laboratory return. Preserve reporting-laboratory counts, explicit zeroes and original source weeks; retain older stored history after it leaves the upstream window.",
         },
         "nl-rivm-respiratory-daily": {
-            **shared, "name": "Netherlands RIVM Respiratory 30-Minute Publication Check",
+            **shared, "name": "Netherlands RIVM Respiratory Daily Publication Check",
             "country_code": "NL", "source": "rivm_respiratory_weekly",
-            "interval_minutes": 30, "daily_time": None, "timezone": "Europe/Amsterdam",
+            "interval_minutes": None, "daily_time": "18:10", "timezone": "Europe/Amsterdam",
             "notes": "Resolve official respiratory CKAN releases and refresh verified weekly source observations. Keep incidence, positivity, laboratory detections, admissions and wastewater metrics separate; retain source calendar evidence and definition changes.",
         },
         "th-dds-tableau-daily": {

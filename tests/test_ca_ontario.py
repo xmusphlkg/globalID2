@@ -276,6 +276,20 @@ def _pbir_monthly_metadata() -> dict[str, object]:
             },
         },
     }
+def test_embed_gateway_denial_points_to_explicit_official_file_mode(monkeypatch) -> None:
+    response = ca_module.requests.Response()
+    response.status_code = 403
+    with CanadaOntarioPHOCrawler() as crawler:
+        def denied(url):
+            assert url == crawler.embed_url
+            response.raise_for_status()
+
+        monkeypatch.setattr(crawler, "get", denied)
+        with pytest.raises(ca_module.requests.HTTPError, match="acquisition_mode=configured_file") as error:
+            crawler.fetch_embed_context()
+        assert error.value.response is response
+
+
 def test_extract_embed_context_decodes_and_validates_routing_payload() -> None:
     token = _routing_token(
         {

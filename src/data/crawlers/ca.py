@@ -999,11 +999,24 @@ class CanadaOntarioPHOCrawler(BaseCrawler):
         self.save_raw = save_raw
         self.raw_dir = Path(raw_dir) if raw_dir else Path("data/raw/ca/on_idto")
 
+    def fetch_embed_context(self) -> EmbedContext:
+        try:
+            wrapper = self.get(self.embed_url)
+        except requests.HTTPError as exc:
+            if exc.response is None or exc.response.status_code != 403:
+                raise
+            raise requests.HTTPError(
+                "PHO IDTO monthly report access denied (HTTP 403). "
+                f"For a file import, set {self.file_env} to an official PHO Monthly Data Table "
+                "CSV/XLSX export and select acquisition_mode=configured_file.",
+                response=exc.response,
+            ) from exc
+        return extract_embed_context(wrapper.text, expected_report_id=self.report_id)
+
     def _fetch_live(
         self,
     ) -> tuple[MonthlyVisual, str, dict[str, Any], dict[str, Any], str]:
-        wrapper = self.get(self.embed_url).text
-        context = extract_embed_context(wrapper, expected_report_id=self.report_id)
+        context = self.fetch_embed_context()
         metadata_url = (
             f"{context.cluster_url}/explore/reports/{context.report_id}/modelsAndExploration"
             "?preferReadOnlySession=true&skipQueryData=true"

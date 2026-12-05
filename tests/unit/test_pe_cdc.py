@@ -90,6 +90,49 @@ def test_ambiguous_numeric_values_are_rejected(value):
         _integer(value)
 
 
+def test_copied_2025_cover_defers_to_matching_contents_masthead():
+    cover = "Del 22 al 28 de diciembre del 2024. Semana Epidemiológica 15 Volumen 34 2025"
+    contents = "Volumen 34 - SE 15-2025 Semana Epidemiológica (del 6 al 12 de abril de 2025)"
+    reference = {"year": 2025, "week": 15}
+    assert report_period(cover, reference=reference, contents_page=contents) == (
+        date(2025, 4, 6), date(2025, 4, 12))
+    with pytest.raises(ValueError, match="identity"):
+        report_period(cover, reference=reference, contents_page=contents.replace("15-2025", "16-2025"))
+    with pytest.raises(ValueError, match="seven-day"):
+        report_period(cover, reference=reference, contents_page=contents.replace("12 de", "10 de"))
+
+
+@pytest.mark.parametrize("corrupt", [False, True])
+def test_expired_pdf_revalidated_by_its_strong_etag(tmp_path, monkeypatch, corrupt):
+    from contextlib import nullcontext
+    from src.data.crawlers.pe import PeruCDCCrawler
+
+    url = "https://epipublic.dge.gob.pe/uploads/boletin/example.pdf"
+    pdf = b"%PDF-1.7\n%%EOF"
+    path = tmp_path / (hashlib.sha256(url.encode()).hexdigest() + ".pdf")
+    path.write_bytes(pdf + b"damaged" if corrupt else pdf)
+    path.with_suffix(".json").write_text(json.dumps({
+        "url": url, "sha256": hashlib.sha256(pdf).hexdigest(), "etag": '"example"',
+        "retrieved_at": 1, "validated_at": 1,
+    }))
+    crawler = PeruCDCCrawler(cache_directory=tmp_path)
+
+    def conditional_get(request_url, *, headers, **kwargs):
+        assert request_url == url
+        assert headers.get("If-None-Match") == (None if corrupt else '"example"')
+        return nullcontext(SimpleNamespace(status_code=304, headers={}, raise_for_status=lambda: None))
+
+    monkeypatch.setattr(crawler.session, "get", conditional_get)
+    if corrupt:
+        with pytest.raises(PeruContractError, match="Unexpected PDF HTTP status"):
+            crawler.download({"url": url, "year": 2025})
+    else:
+        payload, receipt = crawler.download({"url": url, "year": 2025})
+        assert payload == pdf and receipt["retrieval_mode"] == "revalidated_snapshot"
+        assert receipt["validated_at"] > receipt["retrieved_at"] == 1
+    crawler.session.close()
+
+
 def test_incomplete_pdf_and_unverified_period_fail_closed():
     with pytest.raises(PeruContractError, match="complete"):
         pdf_text(b"%PDF incomplete")

@@ -10,6 +10,7 @@ import math
 import re
 
 from .base import BaseCrawler
+from .github_public import configure_session
 
 DEFAULT_SCOPE = "ecdc_respiratory_weekly"
 REPOSITORY = "EU-ECDC/Respiratory_viruses_weekly_data"
@@ -113,6 +114,7 @@ def parse_csv(payload, *, country_code, dataset, provenance=None, as_of=None):
 class ECDCRespiratoryCrawler(BaseCrawler):
     def __init__(self):
         super().__init__(timeout=60, max_retries=2, delay=0.1)
+        configure_session(self.session)
 
     async def crawl(self, **kwargs):
         raise NotImplementedError("Use staged immutable ECDC tree/blob capture")

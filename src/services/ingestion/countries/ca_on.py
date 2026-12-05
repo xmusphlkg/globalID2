@@ -7,7 +7,7 @@ import os
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from src.data.crawlers.ca import CanadaOntarioPHOCrawler, normalize_export_file, normalize_powerbi_monthly_rows, discover_monthly_visual, MAX_EXPORT_BYTES, _content_hash, OUTPUT_FIELDS, extract_embed_context, powerbi_headers, build_query_payload
+from src.data.crawlers.ca import CanadaOntarioPHOCrawler, normalize_export_file, normalize_powerbi_monthly_rows, discover_monthly_visual, MAX_EXPORT_BYTES, _content_hash, OUTPUT_FIELDS, powerbi_headers, build_query_payload
 from src.data.processors.ca import CAOntarioUpdateFetchResult
 from src.services.ingestion.artifacts import read_artifact
 from src.services.ingestion.capture import capture_writer
@@ -35,8 +35,7 @@ async def collect(writer, *, source, months=None, output_csv, force=False, input
             # source envelope; disease/month normalization happens below.
             # The authentication wrapper contains a short-lived bearer token;
             # retain the source metadata/query entities, never the auth wrapper.
-            wrapper = await asyncio.to_thread(crawler.get, crawler.embed_url)
-            context = extract_embed_context(wrapper.text, expected_report_id=crawler.report_id)
+            context = await asyncio.to_thread(crawler.fetch_embed_context)
             metadata_url = f"{context.cluster_url}/explore/reports/{context.report_id}/modelsAndExploration?preferReadOnlySession=true&skipQueryData=true"
             with capture_writer(writer):
                 response = await asyncio.to_thread(crawler.get, metadata_url, headers=powerbi_headers(context), allow_redirects=False)

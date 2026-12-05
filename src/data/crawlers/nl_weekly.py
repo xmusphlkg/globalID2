@@ -219,8 +219,10 @@ def parse_respiratory_resource(payload: bytes, *, resource: dict, config: dict,
 
 
 class NetherlandsWeeklyCrawler(BaseCrawler):
-    def __init__(self, **kwargs):
-        super().__init__(timeout=60, delay=0.1)
+    def __init__(self, *, source=VIRO_SCOPE, **kwargs):
+        # A respiratory refresh reads the entire CKAN package. Let individual
+        # resource GETs ride out a short disconnect before restarting the job.
+        super().__init__(timeout=60, delay=0.1, max_retries=5 if source == RESP_SCOPE else 3)
 
     def parse(self, response):
         rows, audit = parse_virological_csv(response.content)

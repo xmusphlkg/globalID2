@@ -25,6 +25,8 @@ def _write_test_dbf(path: Path, records: list[dict[str, str]]) -> None:
     fields = [
         ("ID_AGRAVO", "C", 5),
         ("DT_NOTIFIC", "D", 8),
+        ("DT_SIN_PRI", "D", 8),
+        ("DT_ENCERRA", "D", 8),
         ("NU_ANO", "C", 4),
         ("NU_CASOPOS", "N", 10),
         ("NU_CASOEXA", "N", 10),
@@ -297,7 +299,7 @@ def test_ntra_aggregates_positive_cases_and_persons_examined(
     ] == "150"
 
 
-def test_aggregate_file_tolerates_invalid_dbf_date_sentinel(tmp_path, monkeypatch) -> None:
+def test_aggregate_file_uses_bucket_dates_despite_invalid_closure_dates(tmp_path, monkeypatch) -> None:
     fake_dbf = tmp_path / "AIDABR24.dbf"
     fake_dbc = tmp_path / "AIDABR24.dbc"
     fake_dbc.write_bytes(b"fake")
@@ -305,7 +307,8 @@ def test_aggregate_file_tolerates_invalid_dbf_date_sentinel(tmp_path, monkeypatc
         fake_dbf,
         [
             {"ID_AGRAVO": "B24", "DT_NOTIFIC": "********", "NU_ANO": "2024"},
-            {"ID_AGRAVO": "B24", "DT_NOTIFIC": "20240210", "NU_ANO": "2024"},
+            {"ID_AGRAVO": "B24", "DT_NOTIFIC": "20240210", "DT_ENCERRA": "-0010101"},
+            {"ID_AGRAVO": "B24", "DT_SIN_PRI": "20240310", "DT_ENCERRA": "03/03/20"},
         ],
     )
 
@@ -332,13 +335,14 @@ def test_aggregate_file_tolerates_invalid_dbf_date_sentinel(tmp_path, monkeypatc
             size_bytes=123,
             modified_at=datetime(2026, 5, 1, tzinfo=timezone.utc),
         ),
-        months={(2024, 1), (2024, 2)},
+        months={(2024, 1), (2024, 2), (2024, 3)},
         working_dir=tmp_path / "work",
     )
 
     assert [(row["Date"], row["Cases"]) for row in rows] == [
         ("2024-01-01", "1"),
         ("2024-02-01", "1"),
+        ("2024-03-01", "1"),
     ]
 
 

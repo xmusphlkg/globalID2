@@ -143,7 +143,7 @@ def test_cn_duplicate_retrieval_channels_have_deterministic_priority() -> None:
 
     selected = ChinaCDCCrawler._select_preferred_period_results(candidates)
 
-    assert [item.title for item in selected] == ["Direct bulletin"]
+    assert [item.title for item in selected] == ["Government copy"]
 
 
 @pytest.mark.asyncio

@@ -119,7 +119,7 @@ _MONTHS = {"enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio":
            "noviembre": 11, "diciembre": 12}
 
 
-def report_period(first_page, *, reference, calendar_definition_verified=False):
+def report_period(first_page, *, reference, calendar_definition_verified=False, contents_page=""):
     """Source Sunday–Saturday intervals, read explicitly, never ISO-assigned."""
     text = _fold(_plain(first_page))
     if not re.search(r"\b" + str(reference["year"]) + r"\b", text):
@@ -127,6 +127,22 @@ def report_period(first_page, *, reference, calendar_definition_verified=False):
     explicit_week = re.search(r"semana\s+ep\w+\s*(?::|n[°ºo.]*\s*)\s*(\d{1,2})\b", text)
     if explicit_week and int(explicit_week[1]) != int(reference["week"]):
         raise PeruContractError("PDF header week conflicts with official directory")
+    # Some 2025 covers retain December 2024's date range. The published
+    # contents masthead independently identifies the issue and its interval.
+    cover_issue = re.search(r"semana epidemiologica\s+(\d{1,2})\s+volumen\s+\d+\s+(\d{4})\b", text)
+    masthead = re.search(
+        r"\bvolumen\s+\d+\s*[-–]\s*se\s+(\d{1,2})\s*-\s*(\d{4})\s+"
+        r"semana epidemiologica\s*\((del\s+[^()]{5,90})\)",
+        _fold(_plain(contents_page)),
+    )
+    if cover_issue and masthead:
+        expected = (int(reference["week"]), int(reference["year"]))
+        if any((int(issue[1]), int(issue[2])) != expected for issue in (cover_issue, masthead)):
+            raise PeruContractError("Bulletin issue identity differs between cover, contents or directory")
+        # Limit the override to the copied template; preserve the existing
+        # cover contract for other editions.
+        if expected[1] == 2025 and re.search(r"\bdel 22 al 28 de diciembre del 2024\b", text):
+            return report_period(masthead[0], reference=reference)
     # Historical spellings and modern 'Del 24 al 30 de diciembre del 2000'.
     pattern = (r"\bdel\s+(\d{1,2})\s*(?:de\s+)?([a-z]+)?\s*(?:(?:de|del)\s+)?(\d{4})?"
                r"\s*(?:al|[-–])\s*(\d{1,2})\s*(?:de\s+)?([a-z]+)\s*(?:(?:de|del)\s+)?(\d{4})?")
@@ -333,7 +349,8 @@ def parse_bulletin_pdf(payload, *, source_url, reference):
     texts = pdf_text(payload)
     all_text = _fold(_plain(" ".join(texts)))
     calendar_verified = bool(re.search(r"semana epidemiologica inicia el dia domingo.{0,100}sabado", all_text))
-    start, end = report_period(texts[0], reference=reference, calendar_definition_verified=calendar_verified)
+    start, end = report_period(texts[0], reference=reference, calendar_definition_verified=calendar_verified,
+        contents_page=texts[1] if len(texts) > 1 else "")
     digest = hashlib.sha256(payload).hexdigest(); rows = []; issues = []; seen = {}
     numeric = r"(?:\d{1,3}(?:[ ,.\u00a0]\d{3})+|\d+)"
     cumulative = re.compile(r"(?:el\s+)?acumulado\s+nacional\s*(?:es\s*)?[:=]?\s*(" + numeric + r")\s+casos\b", re.I)
@@ -414,17 +431,21 @@ class PeruCDCCrawler(BaseCrawler):
         url = reference["url"]; key = hashlib.sha256(url.encode()).hexdigest()
         path = self.cache_directory / (key + ".pdf"); receipt_path = path.with_suffix(".json")
         now = time.time()
+        headers = {}
         if path.exists() and receipt_path.exists() and not force:
             receipt = json.loads(receipt_path.read_text()); payload = path.read_bytes()
             validated = float(receipt.get("validated_at", receipt.get("retrieved_at", 0)))
             ttl = 3600 if int(reference["year"]) >= datetime.now(timezone.utc).year - 1 else 30 * 86400
-            if hashlib.sha256(payload).hexdigest() == receipt.get("sha256") and now - validated < ttl:
-                self._check_cancelled(cancel_event)
-                return payload, {"reference": reference, "retrieval_mode": "cached_snapshot", **receipt}
+            if hashlib.sha256(payload).hexdigest() == receipt.get("sha256"):
+                if now - validated < ttl:
+                    self._check_cancelled(cancel_event)
+                    return payload, {"reference": reference, "retrieval_mode": "cached_snapshot", **receipt}
+                if receipt.get("url") == url and re.fullmatch(r'"[^"\r\n]+"', receipt.get("etag") or ""):
+                    headers["If-None-Match"] = receipt["etag"]
         from src.services.ingestion.capture import assert_source_access, capture_sync
         assert_source_access()
         partial = path.with_suffix(".pdf.part"); partial_receipt = path.with_suffix(".part.json")
-        headers = {}; offset = 0
+        offset = 0
         if partial.exists() and partial_receipt.exists() and not force:
             meta = json.loads(partial_receipt.read_text())
             if meta.get("url") == url:
@@ -435,6 +456,15 @@ class PeruCDCCrawler(BaseCrawler):
         self._check_cancelled(cancel_event)
         with self.session.get(url, stream=True, timeout=(15, self.timeout), headers=headers) as response:
             response.raise_for_status()
+            if response.status_code == 304 and "If-None-Match" in headers:
+                self._check_cancelled(cancel_event)
+                if response.headers.get("ETag", receipt["etag"]) != receipt["etag"]:
+                    raise PeruContractError("304 response disagrees with the archived PDF validator")
+                receipt["validated_at"] = time.time()
+                temporary = receipt_path.with_suffix(".json.tmp")
+                temporary.write_text(json.dumps(receipt))
+                temporary.replace(receipt_path)
+                return payload, {"reference": reference, "retrieval_mode": "revalidated_snapshot", **receipt}
             if response.status_code == 206:
                 match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", ""))
                 if not match or int(match[1]) != offset:

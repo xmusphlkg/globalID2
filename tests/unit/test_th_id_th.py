@@ -9,6 +9,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from src.data.crawlers import github_public
+
 from src.data.crawlers.th_id_th import COLUMNS, EXCLUDED_STEMS, IDTHContractError, git_blob_sha, parse_weekly_csv, selected_files
 from src.data.processors.th_id_th import ThailandIDTHHistoryUpdater
 from src.data.storage.series_observation_store import SeriesObservationStore
@@ -16,6 +18,11 @@ from src.services.ingestion.countries.th_id_th import cached_blob, organize
 
 COMMIT = "a" * 40
 PATH = "Data/WeeklyCasesData/2568/Measles.csv"
+
+
+@pytest.fixture(autouse=True)
+def isolated_quota_cache(tmp_path, monkeypatch):
+    monkeypatch.setattr(github_public, "CACHE", tmp_path / "github")
 
 
 def payload(rows=None):
@@ -116,12 +123,15 @@ async def test_collection_checks_head_tree_and_reuses_unchanged_blob(tmp_path, m
     urls=[]
     class Crawler:
         session=SimpleNamespace(close=lambda:None)
-        def get(self,url):
+        def get(self,url,**kwargs):
             urls.append(url)
-            if url.endswith('/commits/main'): body={"sha":COMMIT,"commit":{"tree":{"sha":tree_sha}}}
-            elif '/git/trees/' in url: body={"sha":tree_sha,"tree":[{"type":"blob","path":PATH,"sha":sha,"size":len(data)}]}
+            if '/info/refs' in url:
+                wire = b'001e# service=git-upload-pack\n0000003d' + COMMIT.encode() + b' refs/heads/main\n0000'
+                return SimpleNamespace(content=wire,is_redirect=False, headers={})
+            if url.endswith('/commits/' + COMMIT): body={"sha":COMMIT,"commit":{"tree":{"sha":tree_sha}}}
+            elif '/git/trees/' in url: body={"sha":tree_sha,"truncated":False,"tree":[{"type":"blob","path":PATH,"sha":sha,"size":len(data)}]}
             else: pytest.fail("unchanged cached blob was downloaded")
-            return SimpleNamespace(content=json.dumps(body).encode())
+            return SimpleNamespace(content=json.dumps(body).encode(), is_redirect=False, headers={})
     monkeypatch.setattr(connector,"ThailandIDTHCrawler",Crawler)
     monkeypatch.setattr(connector,"CACHE_ROOT",tmp_path/'cache')
     class Writer:
@@ -129,7 +139,7 @@ async def test_collection_checks_head_tree_and_reuses_unchanged_blob(tmp_path, m
         async def write(self,body,**kwargs):
             self.artifacts.append(SimpleNamespace(body=body,metadata_=kwargs.pop("metadata"),**kwargs))
     writer=Writer();await connector.collect(writer,archive_root=archive)
-    assert len(urls)==2
+    assert len(urls)==3
     plan=json.loads(writer.artifacts[-1].body)
     assert plan['reused_blobs']==1 and plan['downloaded_blobs']==0
     monkeypatch.setattr(connector, 'read_artifact', lambda artifact: artifact.body)

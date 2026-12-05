@@ -61,11 +61,16 @@ async def rephase(*, apply=False, gap_minutes=6):
         if {job.job_id for job in jobs} != {job for job, _ in JOBS}:
             raise ValueError("The four existing NL jobs are required")
         by_id = {job.job_id: job for job in jobs}
+        to_rephase = []
         for job_id, scope in JOBS:
             job = by_id[job_id]
+            if (job.country_code == "NL" and job.source == scope == "rivm_respiratory_weekly"
+                    and job.interval_minutes is None and job.daily_time):
+                continue
             if (job.country_code != "NL" or job.source != scope or not job.enabled
                 or job.interval_minutes != 30 or job.daily_time is not None):
                 raise ValueError(f"Refusing to alter the operator's job settings: {job_id}")
+            to_rephase.append((job_id, scope))
         states = {state.job_id: state for state in (await db.execute(select(ScheduledJobState).where(
             ScheduledJobState.job_kind == "ingestion",
             ScheduledJobState.job_id.in_(by_id)).with_for_update())).scalars().all()}
@@ -75,7 +80,7 @@ async def rephase(*, apply=False, gap_minutes=6):
         # Give any in-flight scheduler tick time to observe the persisted edit.
         planned = phase_plan(now + timedelta(seconds=45), gap_minutes)
         rows = []
-        for job_id, scope in JOBS:
+        for job_id, scope in to_rephase:
             state = states[job_id]
             rows.append({"job_id": job_id, "country_code": "NL", "source": scope,
                          "enabled": by_id[job_id].enabled, "interval_minutes": 30,
@@ -120,8 +125,9 @@ async def verify(armed):
             JOIN disease_surveillance_series series USING(series_code)
             WHERE series.country_code='NL' AND series.source_system='SRC_NL_RIVM_NOTIFIABLE'
             AND obs.geography_key='country:BQ:national'"""))).all()
+        planned_jobs = [row["job_id"] for row in armed["jobs"]]
         jobs = (await db.execute(select(AutomationJob).where(AutomationJob.job_id.in_(
-            [job for job, _ in JOBS])))).scalars().all()
+            planned_jobs)))).scalars().all()
         assert all(job.enabled and job.interval_minutes == 30 for job in jobs)
         schedules = (await db.execute(select(ScheduledJobState).where(
             ScheduledJobState.job_kind == "ingestion", ScheduledJobState.job_id.in_(

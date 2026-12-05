@@ -179,6 +179,7 @@ class NorwayStatisticsCrawler(NorwayMSISCrawler):
                 "earliest_month": min(categories[MONTH_DIMENSION]),
                 "latest_month": max(categories[MONTH_DIMENSION])})
         self._tables = tables
+        self.latest_catalog_month = max(table["latest_month"] for table in self.source_audit["tables"])
         return tables
 
     def fetch_diagnoses(self):
@@ -280,4 +281,8 @@ class NorwayStatisticsCrawler(NorwayMSISCrawler):
     def crawl_monthly_national(self, *args, **kwargs):
         summary = super().crawl_monthly_national(*args, **kwargs)
         self.source_audit["rows"] = summary.row_count
+        if summary.unpublished_month:
+            year, month = summary.unpublished_month
+            self.source_audit["unpublished_current_month"] = f"{year:04d}-{month:02d}"
+            self.source_audit["status"] = "partial"
         return replace(summary, contract_version=CONTRACT)

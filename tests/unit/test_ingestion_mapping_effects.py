@@ -87,3 +87,53 @@ async def test_language_scope_unknown_effect_uses_country_foreign_key():
             assert row == ("CN", "COVID19")
     finally:
         await engine.dispose()
+
+
+async def test_cn_official_english_uses_scoped_target_even_when_wildcard_is_frequent(monkeypatch):
+    pytest.importorskip("aiosqlite")
+    from src.data.normalizers.english_mapper import create_disease_mapper
+
+    engine = create_async_engine("sqlite+aiosqlite://")
+    maker = async_sessionmaker(engine)
+    try:
+        async with engine.begin() as connection:
+            await connection.execute(text("CREATE TABLE disease_mappings (id INTEGER, country_code TEXT, disease_id TEXT, local_name TEXT, source_id TEXT, usage_count INTEGER, priority INTEGER, is_active BOOLEAN, last_used_at TEXT)"))
+            await connection.execute(text("""INSERT INTO disease_mappings VALUES
+                (1, 'CN_EN', 'D057', 'Monkey pox', '*', 500, 100, true, null),
+                (2, 'CN_EN', 'D065', 'Monkey pox', 'SRC_CN_CDC', 0, 100, true, null)"""))
+        monkeypatch.setattr(mapper_module, "get_db", maker)
+        mapper = await create_disease_mapper("CN", "en", "PubMed")
+        mapper.defer_writes = True
+        assert await mapper.map_local_to_id("Monkey pox") == "D065"
+        async with maker.begin() as db:
+            await persist_mapping_effects(db, mapper.pending_effects)
+            assert (await db.execute(text("SELECT usage_count FROM disease_mappings ORDER BY id"))).scalars().all() == [500, 1]
+    finally:
+        await engine.dispose()
+
+
+async def test_cn_national_alias_does_not_leak_to_generic_english_lookup(monkeypatch):
+    pytest.importorskip("aiosqlite")
+    from src.data.normalizers import english_mapper
+
+    engine = create_async_engine("sqlite+aiosqlite://")
+    maker = async_sessionmaker(engine)
+    try:
+        async with engine.begin() as db:
+            await db.execute(text("CREATE TABLE disease_mappings (id INTEGER, country_code TEXT, disease_id TEXT, local_name TEXT, source_id TEXT, usage_count INTEGER, confidence_score REAL, priority INTEGER, is_active BOOLEAN)"))
+            await db.execute(text("CREATE TABLE standard_diseases (disease_id TEXT, standard_name_en TEXT)"))
+            await db.execute(text("INSERT INTO standard_diseases VALUES ('D057', 'SFTS'), ('D065', 'Mpox')"))
+            await db.execute(text("""INSERT INTO disease_mappings VALUES
+                (1, 'CN_EN', 'D057', 'Shared example', '*', 0, 1.0, 100, true),
+                (2, 'CN_EN', 'D065', 'National example', 'SRC_CN_CDC', 0, 1.0, 100, true)"""))
+        monkeypatch.setattr(mapper_module, "get_db", maker)
+        monkeypatch.setattr(english_mapper, "get_db", maker)
+        generic = await english_mapper.create_disease_mapper("CN", "en")
+        generic.defer_writes = True
+        assert await generic.map_local_to_id("Shared example") == 'D057'
+        assert await generic.map_local_to_id("National example") is None
+        overseas = await english_mapper.create_disease_mapper("US", "en")
+        assert await overseas.fuzzy_match_english("National example") is None
+        assert await overseas.fuzzy_match_english("Shared example") == 'D057'
+    finally:
+        await engine.dispose()

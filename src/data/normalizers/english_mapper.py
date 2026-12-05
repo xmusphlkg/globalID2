@@ -114,6 +114,7 @@ class EnglishDiseaseMapper(MultiLanguageDiseaseMapper):
                     JOIN standard_diseases sd ON dm.disease_id = sd.disease_id
                     WHERE dm.country_code LIKE :country_pattern
                       AND dm.is_active = true
+                      AND (dm.country_code <> 'CN_EN' OR dm.source_id = '*')
                     ORDER BY dm.priority DESC, dm.confidence_score DESC
                 """), {
                     "country_pattern": "%_EN"  # 匹配所有 *_EN 格式的英文映射
@@ -157,7 +158,7 @@ class EnglishDiseaseMapper(MultiLanguageDiseaseMapper):
         """
         # 先尝试标准映射
         result = await super().map_local_to_id(local_name)
-        if result:
+        if result or self.source_id not in (None, "*"):
             return result
         
         # 如果标准映射失败，尝试模糊匹配
@@ -241,6 +242,8 @@ async def create_disease_mapper(
         # 英文映射器：从数据库读取映射（需先运行 full_rebuild_database.py 导入）
         # EnglishDiseaseMapper 会自动构造 {country_code}_EN 作为db_key
         mapper = EnglishDiseaseMapper(country_code=country_code)
+        if country_code == "CN" and data_source in {"China CDC Weekly", "PubMed", "cdc_weekly", "pubmed"}:
+            mapper.source_id = "SRC_CN_CDC"
         return mapper
     else:
         # 中文映射器：从数据库读取映射，直接使用country_code（如"CN"）

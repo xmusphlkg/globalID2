@@ -33,7 +33,7 @@ def _resource_url(url):
 async def collect(writer, *, source=VIRO_SCOPE, **options):
     if source not in {VIRO_SCOPE, RESP_SCOPE}:
         raise ValueError(f"Unsupported RIVM weekly scope: {source}")
-    crawler = NetherlandsWeeklyCrawler()
+    crawler = NetherlandsWeeklyCrawler(source=source)
     captured = {"retrieved_at": datetime.now(timezone.utc).isoformat(), "as_of": datetime.now(ZoneInfo("Europe/Amsterdam")).date().isoformat()}
     try:
         landing = await asyncio.to_thread(crawler.get, VIRO_LANDING if source == VIRO_SCOPE else RESP_LANDING)

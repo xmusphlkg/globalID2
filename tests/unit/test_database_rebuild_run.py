@@ -14,6 +14,13 @@ from src.services.database_rebuild_run import (
 )
 
 
+def test_rebuild_loads_national_english_mappings_only_for_their_country():
+    china = DatabaseRebuilder("cn")
+    other = DatabaseRebuilder("us")
+    assert [path.name for path, scope in china.mapping_files if scope == "CN_EN"] == ["en.csv", "cn_en.csv"]
+    assert [path.name for path, scope in other.mapping_files if scope == "US_EN"] == ["en.csv"]
+
+
 class FakeDb:
     def __init__(self) -> None:
         self.rollbacks = 0

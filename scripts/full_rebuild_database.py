@@ -112,10 +112,11 @@ class DatabaseRebuilder:
         
         # 检查并添加英文映射（独立目录，使用 {country_code}_EN 格式）
         # 英文映射使用 CN_EN 这样的格式存储，与中文映射分开
-        en_mapping_file = resolve_mapping_file(ROOT, "en")
-        if en_mapping_file.exists():
-            self.mapping_files.append((en_mapping_file, f"{self.country_code}_EN"))
-            logger.info(f"Found English mapping file: {en_mapping_file}")
+        for code in ("en", f"{self.country_code_lower}_en"):
+            en_mapping_file = resolve_mapping_file(ROOT, code)
+            if en_mapping_file.exists():
+                self.mapping_files.append((en_mapping_file, f"{self.country_code}_EN"))
+                logger.info(f"Found English mapping file: {en_mapping_file}")
         
         # Validate country configuration exists
         if not self.mapping_file.exists():

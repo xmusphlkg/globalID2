@@ -64,8 +64,9 @@ def test_legacy_table_headers_do_not_drop_data(header_in_body):
 
 
 @pytest.mark.asyncio
-async def test_blocked_report_keeps_raw_artifact_and_cannot_complete_empty(monkeypatch):
-    report = CrawlerResult(title="Report", url=URL, content='<title>Security Verification</title>',
+@pytest.mark.parametrize("challenge_title", ["Security Verification", "Checking your browser - reCAPTCHA"])
+async def test_blocked_report_keeps_raw_artifact_and_cannot_complete_empty(monkeypatch, challenge_title):
+    report = CrawlerResult(title="Report", url=URL, content=f"<title>{challenge_title}</title>",
                            date=datetime(2026, 8, 1), year_month="2026 August")
     crawler = SimpleNamespace(fetch_list=AsyncMock(return_value=[report]),
                               _select_preferred_period_results=lambda rows: rows)
@@ -82,7 +83,7 @@ async def test_blocked_report_keeps_raw_artifact_and_cannot_complete_empty(monke
     artifact = writer.artifacts[0]
     assert artifact.kind == "blocked_html_report"
     assert artifact.metadata["access_status"] == "blocked"
-    assert b"Security Verification" in artifact.payload
+    assert challenge_title.encode() in artifact.payload
 
 
 @pytest.mark.asyncio

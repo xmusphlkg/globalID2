@@ -191,7 +191,7 @@ async def test_cn_offline_source_observations_preserve_zero_and_missing(tmp_path
     path = Path("data/raw/cn/contract/report.html")
     path.parent.mkdir(parents=True)
     path.write_bytes(payload)
-    artifact = SimpleNamespace(relative_path=str(path), sha256=hashlib.sha256(payload).hexdigest(), byte_size=len(payload), metadata_={"title": "report", "url": "https://example.com/report", "date": "2025-02-01T00:00:00", "year_month": "2025 February", "metadata": {"language": "zh", "source": "China CDC Weekly", "ontology_source_id": "SRC_CN_CDC"}})
+    artifact = SimpleNamespace(kind="html_report", relative_path=str(path), sha256=hashlib.sha256(payload).hexdigest(), byte_size=len(payload), metadata_={"title": "report", "url": "https://example.com/report", "date": "2025-02-01T00:00:00", "year_month": "2025 February", "metadata": {"language": "zh", "source": "China CDC Weekly", "ontology_source_id": "SRC_CN_CDC"}})
     reports, failed = await cn.organize([artifact], processor=processor)
     assert failed == 0
     frame = reports[0][1]

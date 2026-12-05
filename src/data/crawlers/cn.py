@@ -43,8 +43,8 @@ class ChinaCDCCrawler(BaseCrawler):
     GOV_API_URL = "https://www.ndcpa.gov.cn/queryList"
     PUBMED_RSS_URL = "https://pubmed.ncbi.nlm.nih.gov/rss/search/1tQjT4yH2iuqFpDL7Y1nShJmC4kDC5_BJYgw4R1O0BCs-_Nemt/?limit=100&utm_campaign=pubmed-2&fc=20230905093742"
     _RETRIEVAL_CHANNEL_PRIORITY = {
-        "China CDC Weekly": 30,
-        "Gov Data": 20,
+        "Gov Data": 30,
+        "China CDC Weekly": 20,
         "PubMed": 10,
     }
     
@@ -153,7 +153,8 @@ class ChinaCDCCrawler(BaseCrawler):
         # These retrieval channels can surface the same national monthly
         # bulletin. Select one deterministically before concurrent processing
         # so conflict handling is never a last-finisher-wins policy.
-        results = self._select_preferred_period_results(results)
+        if not kwargs.get("include_retrieval_copies"):
+            results = self._select_preferred_period_results(results)
 
         # Sort descending by date
         results.sort(key=lambda x: x.date if x.date else datetime.min, reverse=True)
@@ -181,6 +182,19 @@ class ChinaCDCCrawler(BaseCrawler):
                 cls._retrieval_preference(current)
             ):
                 selected[period_key] = result
+
+        # RSS can supply the PMC identifier for the very same indexed DOI.
+        # Keep the preferred bulletin and use this identifier only for recovery.
+        from .cn_pmc import article_identifiers
+        for result in results:
+            preferred = selected.get(result.year_month)
+            if preferred and result.metadata.get("historical_recheck"):
+                preferred.metadata["historical_recheck"] = True
+            if preferred is None or preferred is result or preferred.metadata.get("pmcid"):
+                continue
+            pmcid, doi = article_identifiers(result)
+            if pmcid and doi and article_identifiers(preferred)[1] == doi:
+                preferred.metadata["pmcid"] = pmcid
 
         removed = len(results) - len(selected)
         if removed:
@@ -480,15 +494,26 @@ class ChinaCDCCrawler(BaseCrawler):
 
     def crawl_gov(self) -> List[CrawlerResult]:
         """Fetch NHC Gov API index."""
-        # NHC Gov API uses POST requests
         form_data = {
-            'current': '1', 
-            'pageSize': '10',
+            'current': '1',
+            'pageSize': '100',
             'webSiteCode[]': 'jbkzzx',
             'channelCode[]': 'c100016'
         }
         response = self.post(self.GOV_API_URL, data=form_data)
-        return self.parse_gov(response)
+        page = response.json()["data"]
+        size = int(page["rows"])
+        total = int(page["total"])
+        if size < 1 or total < 0 or int(page["page"]) != 1:
+            raise ValueError("Unexpected government monthly index pagination")
+        results = self.parse_gov(response)
+        for number in range(2, (total + size - 1) // size + 1):
+            response = self.post(self.GOV_API_URL, data={**form_data, "current": str(number)})
+            page = response.json()["data"]
+            if int(page["page"]) != number or not page["results"]:
+                raise ValueError("Incomplete government monthly index")
+            results.extend(self.parse_gov(response))
+        return results
     
     def crawl_pubmed_rss(self) -> List[CrawlerResult]:
         """Fetch PubMed RSS feed."""
@@ -564,11 +589,13 @@ class ChinaCDCCrawler(BaseCrawler):
             return []
         
         results = []
-        for item in items[:10]:  # limit to first 10 items
+        for item in items:
             try:
                 source = item.get("source", {})
                 title = source.get("title", "")
                 urls = source.get("urls", "")
+                if not re.search(r"\d{4}年\d{1,2}月全国(?:法定)?传染病疫情概况", re.sub(r"\s+", "", title)):
+                    continue
 
                 # Extract date
                 year_month = self.extract_date_cn(title)

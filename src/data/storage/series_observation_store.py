@@ -1870,6 +1870,15 @@ class SeriesObservationStore:
             if isinstance(fallback, list):
                 for item in fallback:
                     candidates[item["id"]] = item
+        if (not candidates and source_id == "SRC_CN_CDC" and local_label
+                and local_label.endswith("*")):
+            # Some archived national tables render a footnote as a literal
+            # asterisk. Preserve the original raw label in the observation.
+            for item in self.ontology.series_lookup(
+                country_code=country_code, source_id=source_id,
+                local_label=local_label.rstrip("*").rstrip(),
+            ):
+                candidates[item["id"]] = item
         resolved = [candidates[key] for key in sorted(candidates)]
         self._resolved_series_cache[cache_key] = resolved
         return resolved

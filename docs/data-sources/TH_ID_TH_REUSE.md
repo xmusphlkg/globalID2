@@ -57,8 +57,9 @@ modelled values are not imported as observed surveillance.
 
 ## Capture and daily revision checks
 
-The connector retrieves GitHub's current main commit and its exact recursive
-Git tree. Only missing or changed top-level national weekly Git blobs are
+A public Git request reads the current main branch. The connector caches each
+commit and its exact recursive tree by immutable identifier, verifies the
+metadata checksum on reuse, and shares the GitHub REST quota reset with ECDC. Only missing or changed top-level national weekly Git blobs are
 downloaded. Existing local snapshot/cache bytes are reused only after checking
 both byte size and Git's `SHA1(blob length + NUL + bytes)` identity. New downloads
 use commit-pinned raw URLs and the same verification. Each run captures commit,

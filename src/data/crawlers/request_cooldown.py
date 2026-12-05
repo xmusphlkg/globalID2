@@ -47,14 +47,14 @@ class RequestFailureCooldown:
         except (OSError, ValueError, TypeError, KeyError):
             return
 
-    def record(self, url: str, *, reason: str) -> None:
+    def record(self, url: str, *, reason: str, retry_at: float | None = None) -> None:
         temporary = None
         try:
             self.directory.mkdir(parents=True, exist_ok=True)
             descriptor, temporary = tempfile.mkstemp(prefix=".failure-", dir=self.directory)
             with os.fdopen(descriptor, "w") as stream:
                 json.dump({"url": url, "reason": reason,
-                           "retry_at": time.time() + self.ttl_seconds}, stream)
+                           "retry_at": retry_at if retry_at is not None else time.time() + self.ttl_seconds}, stream)
             os.replace(temporary, self._path(url))
         except OSError:
             # A local cache failure must not turn a source outage into a new

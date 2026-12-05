@@ -20,6 +20,48 @@ def real_rows():
     return parse_report((FIXTURES / "wer_2026_w34.pdf").read_bytes(), REPORT)[0]
 
 
+def test_truncated_pdf_reopens_connection_and_requires_end_marker(monkeypatch):
+    from src.data.crawlers.base import BaseCrawler
+
+    crawler = ng.NigeriaNCDCCrawler()
+    headers = []
+    bodies = iter([b"%PDF-torn", b"%PDF-whole\n%%EOF"])
+    def get(_self, _url, **kwargs):
+        headers.append(kwargs.get("headers", {}))
+        return SimpleNamespace(content=next(bodies))
+    monkeypatch.setattr(BaseCrawler, "get", get)
+    try:
+        assert crawler.get(REPORT["url"]).content.endswith(b"%%EOF")
+        assert headers == [{}, {"Connection": "close"}]
+    finally:
+        crawler.session.close()
+
+
+async def test_archive_retries_transient_report_once_after_other_downloads(monkeypatch):
+    from unittest.mock import AsyncMock, Mock
+
+    reports = [dict(REPORT, url="https://ncdc.gov.ng/" + name) for name in ("reset.pdf", "gone.pdf", "ok.pdf")]
+    calls = []
+    def get(url):
+        calls.append(url)
+        if url.endswith("reset.pdf") and calls.count(url) == 1:
+            raise requests.ConnectionError("Connection reset by peer")
+        if url.endswith("gone.pdf"):
+            raise requests.HTTPError("404 Client Error: Not Found")
+        return SimpleNamespace(content=b"%PDF-document\n%%EOF", url=url)
+    crawler = SimpleNamespace(get=get, session=Mock())
+    monkeypatch.setattr(ng, "NigeriaNCDCCrawler", lambda: crawler)
+    monkeypatch.setattr(ng, "discover_weekly_pages", lambda payload: ["https://ncdc.gov.ng/listing"])
+    monkeypatch.setattr(ng, "discover_categories", lambda payload: [])
+    monkeypatch.setattr(ng, "discover_reports", lambda *args, **kwargs: reports)
+    writer = SimpleNamespace(write=AsyncMock(), artifacts=[])
+    await ng.collect(writer)
+    assert [url.rsplit("/", 1)[1] for url in calls if url.endswith(".pdf")] == [
+        "reset.pdf", "gone.pdf", "ok.pdf", "reset.pdf"]
+    plan = json.loads(writer.write.await_args.args[0])
+    assert [failure["url"] for failure in plan["failed_downloads"]] == [reports[1]["url"]]
+
+
 def test_complete_real_modern_report_keeps_ten_categories_and_separate_measures():
     rows = real_rows()
     assert len(rows) == 85
@@ -33,6 +75,27 @@ def test_complete_real_modern_report_keeps_ten_categories_and_separate_measures(
     assert by_code[("wer:cholera:confirmed:weekly:cases", "2026")]["Cases"] == "125"
     assert {r["ReportingBasis"] for r in rows if "influenza_sentinel" in r["SourceDiseaseCode"]} == {"sentinel_surveillance"}
     assert all(r["GeographyKey"] == "country:NG:national" for r in rows)
+
+
+@pytest.mark.parametrize("begin,end,count,expected,issue", [
+    ("November 2024", "30th November 2024", "2,641", ["278", "2641"], []),
+    ("January 2024", "30th November 2024", "2,641", ["2641"], ["monthly"]),
+    ("November 2024", "1st November 2024", "2,641", ["278"], ["year_to_date"]),
+    ("November 2024", "30th November 2023", "2,641", ["278"], ["year_to_date"]),
+    ("November 2024", "30th November 2024", "2,64", ["278"], ["year_to_date"]),
+])
+def test_yellow_fever_compact_suspected_counts_require_independent_periods(begin, end, count, expected, issue):
+    pages = [f"""Reporting month: November 2024. Reporting period: 1st {begin} – 30th November 2024.
+    A total of 278 suspected cases were reported from 159 Local Government Areas.
+    Cumulative for 1st January 2024 – 30th November 2024.
+    Cumulatively from 1st January 2024 – {end}, a total of {count}suspectedcases have been reported from 618 LGAs."""]
+    rows, audit = parse_sitrep_pages(pages, {"url": "https://ncdc.gov.ng/test.pdf", "category_id": "10"})
+    assert [r["Cases"] for r in rows] == expected
+    assert [item["period"] for item in audit["issues"]] == issue
+    for row in rows:
+        assert row["SourcePeriodStart"] == (
+            "2024-01-01" if "cumulative_monthly" in row["SourceDiseaseCode"] else "2024-11-01")
+        assert row["SourcePeriodEnd"] == "2024-11-30"
 
 
 def test_source_missing_markers_are_unknown_and_observed_zeroes_remain_zero():
