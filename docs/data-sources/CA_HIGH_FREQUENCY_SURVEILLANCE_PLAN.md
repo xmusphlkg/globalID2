@@ -1,6 +1,6 @@
 # Canada Provincial High-Frequency Surveillance Data Plan
 
-The Ontario monthly connector was integrated as an independent region in August 2026. On 2026-12-05 the official embed returned HTTP 403. Production observations cover January to September 2026. The current access tests and available Canadian alternatives are in the [source guide](CA_SURVEILLANCE_SOURCES.md).
+The Ontario monthly connector was integrated as an independent region in August 2026. On 2026-12-05 the official embed returned HTTP 403. Production observations cover January to September 2026. Production now stores CA-ON as a subdivision of CA. The current access tests and available Canadian alternatives are in the [source guide](CA_SURVEILLANCE_SOURCES.md).
 
 ## 1. Objective and decisions
 

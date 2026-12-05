@@ -367,6 +367,27 @@ def apply_country_brief_fields(
     )
     country_data["source_summary_en"] = en.get("source_summary") or source_label_en
     country_data["source_summary_zh"] = zh.get("source_summary") or source_label_zh
+    if country_code == "CA":
+        profiles = {
+            "en": {
+                "surveillance_system": "PHAC CNDSS supplies national annual reported cases. PHAC respiratory surveillance supplies weekly laboratory detections, tests and positivity, each with its own source series.",
+                "limitations": "Laboratory measures retain their reporting-network coverage and units. Disease definitions and participating jurisdictions vary by year. Ontario observations retain their provincial geography.",
+            },
+            "zh": {
+                "surveillance_system": "加拿大公共卫生署 CNDSS 提供全国年度报告病例。呼吸道周监测分别保存报告实验室网络的检出数、检测数和阳性率。",
+                "limitations": "各实验室指标保留其报告网络覆盖范围和单位。疾病定义与参与报告的省区随年份变化。安大略省的观测保留省级地理范围。",
+            },
+            "fr": {
+                "surveillance_system": "Le SCSMDO de l’ASPC fournit les cas déclarés annuels à l’échelle nationale. La surveillance respiratoire conserve séparément les détections, les tests et la positivité hebdomadaires des laboratoires participants.",
+                "limitations": "Les indicateurs de laboratoire conservent leurs unités et la couverture du réseau déclarant. Les définitions et les provinces participantes varient selon l’année. Les observations de l’Ontario conservent leur portée provinciale.",
+            },
+        }
+        for language, fields in profiles.items():
+            supplied = brief_by_language.get(language) or {}
+            for field, value in fields.items():
+                source_field = "data_limitations" if field == "limitations" else field
+                if not supplied.get(source_field):
+                    country_data[f"{field}_{language}"] = value
     country_data["country_brief_status"] = "published" if en or zh else "fallback"
     country_data["country_brief_updated_at"] = en.get("updated_at") or zh.get(
         "updated_at"

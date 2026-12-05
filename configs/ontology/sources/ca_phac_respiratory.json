@@ -1,0 +1,1309 @@
+{
+  "sources": [
+    {
+      "id": "SRC_CA_PHAC_RESPIRATORY",
+      "country_code": "CA",
+      "labels": {
+        "en": "Canada PHAC Weekly Respiratory Virus Detections"
+      },
+      "legacy_data_sources": [
+        "Canada PHAC Weekly Respiratory Virus Detections"
+      ]
+    }
+  ],
+  "source_series": [
+    {
+      "id": "SER_HF_CA_1cfd277ce82e8cb209d4",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "adenovirus__detections"
+      ],
+      "local_labels": [
+        "ADV detections"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_detections",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_c3676dea72ad381d5aad",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "adenovirus__percentpositive"
+      ],
+      "local_labels": [
+        "ADV percentpositive"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_positivity",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "percent",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_678cdbc081dc2cc94135",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "adenovirus__tests"
+      ],
+      "local_labels": [
+        "ADV tests"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_tests",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_6940d5dc87915453388d",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "enterovirus_rhinovirus__detections"
+      ],
+      "local_labels": [
+        "EV/RV detections"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_detections",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_465de12f36e85c8daf0a",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "enterovirus_rhinovirus__percentpositive"
+      ],
+      "local_labels": [
+        "EV/RV percentpositive"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_positivity",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "percent",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_0576e45e8782222020a0",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "enterovirus_rhinovirus__tests"
+      ],
+      "local_labels": [
+        "EV/RV tests"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_tests",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_97537328bfdbfa2cc9ec",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "human_coronavirus__detections"
+      ],
+      "local_labels": [
+        "HCoV detections"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_detections",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_6b48702c7370814529bb",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "human_coronavirus__percentpositive"
+      ],
+      "local_labels": [
+        "HCoV percentpositive"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_positivity",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "percent",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_e753707cf0282b505849",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "human_coronavirus__tests"
+      ],
+      "local_labels": [
+        "HCoV tests"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_tests",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_193ebb465e5f9cd3ffb4",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "human_metapneumovirus__detections"
+      ],
+      "local_labels": [
+        "HMPV detections"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_detections",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_a1a89f044cbe1ff16439",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "human_metapneumovirus__percentpositive"
+      ],
+      "local_labels": [
+        "HMPV percentpositive"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_positivity",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "percent",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_e7ad5fb404b21630b95c",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "human_metapneumovirus__tests"
+      ],
+      "local_labels": [
+        "HMPV tests"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_tests",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_9cf15a806c41b165ef81",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "human_parainfluenza__detections"
+      ],
+      "local_labels": [
+        "HPIV detections"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_detections",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_fffbd8b105699c48b141",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "human_parainfluenza__percentpositive"
+      ],
+      "local_labels": [
+        "HPIV percentpositive"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_positivity",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "percent",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_2663b44747ba7bfcfba6",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "group_id": "G_UNMAPPED_SOURCE_CATEGORIES",
+      "local_codes": [
+        "human_parainfluenza__tests"
+      ],
+      "local_labels": [
+        "HPIV tests"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_tests",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "unmapped",
+      "comparability": "not_comparable",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_80b9f343021e5e98b031",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "concept_id": "D038",
+      "local_codes": [
+        "influenza__detections"
+      ],
+      "local_labels": [
+        "Influenza detections"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_detections",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "narrower",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_f59876607c107b67a0e5",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "concept_id": "D038",
+      "local_codes": [
+        "influenza__percentpositive"
+      ],
+      "local_labels": [
+        "Influenza percentpositive"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_positivity",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "percent",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "narrower",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_7a7e9c7644536addb9b8",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "concept_id": "D038",
+      "local_codes": [
+        "influenza__tests"
+      ],
+      "local_labels": [
+        "Influenza tests"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_tests",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "narrower",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_7cd797d4beb7a8665009",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "concept_id": "D038",
+      "local_codes": [
+        "influenza_a__detections"
+      ],
+      "local_labels": [
+        "Influenza A detections"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_detections",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "narrower",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_3706cb81cde7d0623470",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "concept_id": "D038",
+      "local_codes": [
+        "influenza_a__percentpositive"
+      ],
+      "local_labels": [
+        "Influenza A percentpositive"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_positivity",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "percent",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "narrower",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_b9f0d9369417b5b2f5e5",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "concept_id": "D038",
+      "local_codes": [
+        "influenza_a__tests"
+      ],
+      "local_labels": [
+        "Influenza A tests"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_tests",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "narrower",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_201da4ee972eeae67916",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "concept_id": "D038",
+      "local_codes": [
+        "influenza_b__detections"
+      ],
+      "local_labels": [
+        "Influenza B detections"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_detections",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "narrower",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_398f3a0ca1a30965b80e",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "concept_id": "D038",
+      "local_codes": [
+        "influenza_b__percentpositive"
+      ],
+      "local_labels": [
+        "Influenza B percentpositive"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_positivity",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "percent",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "narrower",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_727ab8dddbfbc423ac10",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "concept_id": "D038",
+      "local_codes": [
+        "influenza_b__tests"
+      ],
+      "local_labels": [
+        "Influenza B tests"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_tests",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "narrower",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_e3e3eee68153cfd64888",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "concept_id": "D142",
+      "local_codes": [
+        "rsv__detections"
+      ],
+      "local_labels": [
+        "RSV detections"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_detections",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "narrower",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_ba452e9273fb314e5f9d",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "concept_id": "D142",
+      "local_codes": [
+        "rsv__percentpositive"
+      ],
+      "local_labels": [
+        "RSV percentpositive"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_positivity",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "percent",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "narrower",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_ffd208d9e083acd14794",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "concept_id": "D142",
+      "local_codes": [
+        "rsv__tests"
+      ],
+      "local_labels": [
+        "RSV tests"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_tests",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "narrower",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_af4ad4995cb9a32126ee",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "concept_id": "D004",
+      "local_codes": [
+        "sars_cov_2__detections"
+      ],
+      "local_labels": [
+        "SARS-CoV-2 detections"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_detections",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "narrower",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_c160dfaf2457808f25d5",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "concept_id": "D004",
+      "local_codes": [
+        "sars_cov_2__percentpositive"
+      ],
+      "local_labels": [
+        "SARS-CoV-2 percentpositive"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_positivity",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "percent",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "narrower",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    },
+    {
+      "id": "SER_HF_CA_bf49292a1f5731862a4a",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "concept_id": "D004",
+      "local_codes": [
+        "sars_cov_2__tests"
+      ],
+      "local_labels": [
+        "SARS-CoV-2 tests"
+      ],
+      "geography_key": "country:CA:national",
+      "frequency": "weekly",
+      "measure": "laboratory_tests",
+      "reporting_basis": "phac_reporting_laboratory_network",
+      "time_basis": "source_week_ending_saturday",
+      "unit": "count",
+      "definition_version": "ca_phac_respiratory_weekly_v1",
+      "mapping_relation": "narrower",
+      "comparability": "conditional",
+      "aggregation_policy": "non_additive",
+      "projection_policy": "source_observations_only",
+      "missing_value_policy": "missing_is_unknown",
+      "case_definition": "Source-native weekly measurement; keep source population, origin/age/metric dimensions, calendar, explicit zero/missing and original units. No patient-case projection, no total/subtype/origin/age sum; no conversion from tests or rates into cases. SPF hospital field denominator says emergency passages while narrative says admissions; both are retained without recalculation. https://health-infobase.canada.ca/respiratory-virus-surveillance/",
+      "facet_tags": {
+        "population": [
+          "population.all"
+        ]
+      },
+      "status": "active",
+      "rollup_policy": "no_auto_rollup"
+    }
+  ],
+  "availability": [
+    {
+      "id": "AV_HF_CA_1cfd277ce82e8cb209d4",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_HF_CA_1cfd277ce82e8cb209d4",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_c3676dea72ad381d5aad",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_HF_CA_c3676dea72ad381d5aad",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_678cdbc081dc2cc94135",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_HF_CA_678cdbc081dc2cc94135",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_6940d5dc87915453388d",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_HF_CA_6940d5dc87915453388d",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_465de12f36e85c8daf0a",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_HF_CA_465de12f36e85c8daf0a",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_0576e45e8782222020a0",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_HF_CA_0576e45e8782222020a0",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_97537328bfdbfa2cc9ec",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_HF_CA_97537328bfdbfa2cc9ec",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_6b48702c7370814529bb",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_HF_CA_6b48702c7370814529bb",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_e753707cf0282b505849",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_HF_CA_e753707cf0282b505849",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_193ebb465e5f9cd3ffb4",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_HF_CA_193ebb465e5f9cd3ffb4",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_a1a89f044cbe1ff16439",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_HF_CA_a1a89f044cbe1ff16439",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_e7ad5fb404b21630b95c",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_HF_CA_e7ad5fb404b21630b95c",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_9cf15a806c41b165ef81",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_HF_CA_9cf15a806c41b165ef81",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_fffbd8b105699c48b141",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_HF_CA_fffbd8b105699c48b141",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_2663b44747ba7bfcfba6",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "group",
+        "id": "G_UNMAPPED_SOURCE_CATEGORIES"
+      },
+      "series_id": "SER_HF_CA_2663b44747ba7bfcfba6",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_80b9f343021e5e98b031",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D038"
+      },
+      "series_id": "SER_HF_CA_80b9f343021e5e98b031",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_f59876607c107b67a0e5",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D038"
+      },
+      "series_id": "SER_HF_CA_f59876607c107b67a0e5",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_7a7e9c7644536addb9b8",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D038"
+      },
+      "series_id": "SER_HF_CA_7a7e9c7644536addb9b8",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_7cd797d4beb7a8665009",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D038"
+      },
+      "series_id": "SER_HF_CA_7cd797d4beb7a8665009",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_3706cb81cde7d0623470",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D038"
+      },
+      "series_id": "SER_HF_CA_3706cb81cde7d0623470",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_b9f0d9369417b5b2f5e5",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D038"
+      },
+      "series_id": "SER_HF_CA_b9f0d9369417b5b2f5e5",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_201da4ee972eeae67916",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D038"
+      },
+      "series_id": "SER_HF_CA_201da4ee972eeae67916",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_398f3a0ca1a30965b80e",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D038"
+      },
+      "series_id": "SER_HF_CA_398f3a0ca1a30965b80e",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_727ab8dddbfbc423ac10",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D038"
+      },
+      "series_id": "SER_HF_CA_727ab8dddbfbc423ac10",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_e3e3eee68153cfd64888",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D142"
+      },
+      "series_id": "SER_HF_CA_e3e3eee68153cfd64888",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_ba452e9273fb314e5f9d",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D142"
+      },
+      "series_id": "SER_HF_CA_ba452e9273fb314e5f9d",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_ffd208d9e083acd14794",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D142"
+      },
+      "series_id": "SER_HF_CA_ffd208d9e083acd14794",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_af4ad4995cb9a32126ee",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D004"
+      },
+      "series_id": "SER_HF_CA_af4ad4995cb9a32126ee",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_c160dfaf2457808f25d5",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D004"
+      },
+      "series_id": "SER_HF_CA_c160dfaf2457808f25d5",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    },
+    {
+      "id": "AV_HF_CA_bf49292a1f5731862a4a",
+      "source_id": "SRC_CA_PHAC_RESPIRATORY",
+      "target_ref": {
+        "kind": "concept",
+        "id": "D004"
+      },
+      "series_id": "SER_HF_CA_bf49292a1f5731862a4a",
+      "status": "upstream_available_ingestion_pending",
+      "reason_code": "actual_full_source_capture_and_offline_organization_verified",
+      "missing_value_policy": "missing_is_unknown"
+    }
+  ],
+  "schema_version": 1
+}

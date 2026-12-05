@@ -105,6 +105,22 @@ def test_actual_phac_national_rows_do_not_sum_province_or_nested_viruses():
         ca.parse_value("100.1", percent=True)
 
 
+def test_normal_phac_refresh_resolves_every_typed_series_without_holding():
+    from src.data.storage.series_observation_store import SeriesObservationStore
+
+    rows, _ = ca.parse_csv((FIXTURES / "ca-weekly.csv").read_bytes(), as_of=date(2026, 11, 17))
+    store = SeriesObservationStore()
+    selected = store.select_registry_rows(rows, "CA", source_id=ca.ONTOLOGY_SOURCE_ID)
+    assert len(selected.rows) == len(rows) == 300
+    assert selected.unregistered_rows == ()
+    result = store.build_observations(selected.rows, "CA", source_id=ca.ONTOLOGY_SOURCE_ID)
+    assert len(result.observations) == 300
+    assert (result.skipped_unmatched, result.skipped_ambiguous, result.skipped_invalid) == (0, 0, 0)
+    assert len({row["series_code"] for row in result.observations}) == 30
+    assert all(row["series_code"].startswith("SER_HF_CA_") for row in result.observations)
+    assert {row["geography_key"] for row in result.observations} == {"country:CA:national"}
+
+
 def spf_parse(country="GP", records=None, metadata=None):
     selected = [r for r in fixture("spf-records.json") if r["country"] == country]
     records = [(r["dataset"], r["raw"], {}) for r in selected] if records is None else records

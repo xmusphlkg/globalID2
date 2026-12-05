@@ -49,8 +49,14 @@ def parse_csv(payload, *, provenance=None, as_of=None):
             raise ValueError("PHAC national geography/virus contract changed")
         end = date.fromisoformat(raw["date"])
         year, week = int(raw["year"]), int(raw["week"])
-        # Preserve the explicit PHAC epidemiological week; do not call it ISO.
-        if end.weekday() != 5 or year != end.year or not 1 <= week <= 53:
+        # PHAC weeks start on Sunday and week one contains January 4.
+        jan_four = date(year, 1, 4)
+        first_start = jan_four - timedelta(days=(jan_four.weekday() + 1) % 7)
+        next_jan_four = date(year + 1, 1, 4)
+        next_start = next_jan_four - timedelta(days=(next_jan_four.weekday() + 1) % 7)
+        start = end - timedelta(days=6)
+        if (not 1 <= week <= 53 or start != first_start + timedelta(weeks=week - 1)
+                or start >= next_start):
             raise ValueError("PHAC source year/week or Saturday ending date invalid")
         identity = (end, raw["virus"])
         if identity in seen:

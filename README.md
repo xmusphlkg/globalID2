@@ -14,9 +14,9 @@ operations dashboard, and an Astro public site.
 - [Control center](docs/control-center/README.md): operators, API, deployment and troubleshooting.
 - [Changelog](CHANGELOG.md): version history.
 
-## Version 0.21.4
+## Version 0.21.5
 
-China’s national monthly updates now prefer official Chinese bulletins. This release also restores historical surveillance records for Brazil and Peru. [Changelog](CHANGELOG.md)
+Canada’s national surveillance sources now refresh daily, with respiratory laboratory history covering 170 weeks. [Changelog](CHANGELOG.md)
 
 ## Previous publication work
 

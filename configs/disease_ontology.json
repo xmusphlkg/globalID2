@@ -121734,6 +121734,7 @@
     }
   ],
   "source_documents": [
-    "ontology/sources/mx_dge_high_frequency.json"
+    "ontology/sources/mx_dge_high_frequency.json",
+    "ontology/sources/ca_phac_respiratory.json"
   ]
 }

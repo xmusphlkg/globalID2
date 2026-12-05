@@ -369,6 +369,7 @@ ABOUT_SOURCE_LABELS_ZH: dict[tuple[str, str], str] = {
     ("AU", "all"): "澳大利亚 NINDSS",
     ("BR", "sinan_datasus"): "巴西 DATASUS SINAN",
     ("CA", "phac_cndss_annual"): "加拿大公共卫生署 CNDSS 年度数据",
+    ("CA", "ca_phac_respiratory_weekly"): "加拿大公共卫生署呼吸道实验室周报",
     ("CA-ON", "pho_idto_monthly"): "安大略省公共卫生局 IDTO 月度数据",
     ("CH", "foph_idd"): "瑞士 FOPH/BAG IDD",
     ("CN", "cdc_weekly"): "中国疾控中心周报",
@@ -414,7 +415,7 @@ ABOUT_SOURCE_DESCRIPTIONS_ZH: dict[tuple[str, str], str] = {
     (
         "CA",
         "phac_cndss_annual",
-    ): "加拿大公共卫生署汇总各省和地区自愿报送数据形成的全国年度病例数；全国汇总值不代表所有辖区数据完整，官方各病种纳入表随年份而异，且 2023 年有 44 个病种缺少曼尼托巴省数据；缺失值保持未知，明确零值予以保留。",
+    ): "加拿大公共卫生署汇总各省和地区自愿报送数据形成的全国年度病例数，各病种纳入的辖区和年份范围有所不同。当前官方提取覆盖至 2024 年，已撤销此前 44 个病种的曼尼托巴省 2023 年数据缺失说明。原表空值保持未知，明确零值予以保留。",
     (
         "BR",
         "sinan_datasus",

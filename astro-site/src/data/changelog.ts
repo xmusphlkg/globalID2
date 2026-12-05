@@ -3,6 +3,28 @@ export type { ChangeKind, ChangelogSection, ChangelogRelease } from '../lib/chan
 
 export const changelogReleases: ChangelogRelease[] = [
   {
+    version: '0.21.5', date: '2026-12-05',
+    titleEn: 'Canadian surveillance history and daily updates',
+    titleZh: '加拿大监测历史与每日更新',
+    titleFr: 'Historique de surveillance et mises à jour quotidiennes au Canada',
+    summaryEn: 'Canada’s annual disease notifications, respiratory laboratory data and measles monitoring now have daily production refreshes.',
+    summaryZh: '加拿大年度疾病通报、呼吸道实验室数据和麻疹监测已配置每日生产更新。',
+    summaryFr: 'Les déclarations annuelles de maladies, les données des laboratoires respiratoires et la surveillance de la rougeole au Canada sont désormais actualisées quotidiennement.',
+    sections: [{ kind: 'improved', labelEn: 'Improved', labelZh: '改进', labelFr: 'Améliorations', items: [{
+      en: 'Respiratory laboratory history now covers 170 weeks and 5,100 observations for detections, tests and positivity, with 4,800 added observations and 159 revised values.',
+      zh: '呼吸道实验室历史覆盖扩大至 170 周、5,100 条检出数、检测数及阳性率观测，新增 4,800 条，并修订 159 个已有数值。',
+      fr: 'L’historique des laboratoires respiratoires couvre 170 semaines et 5 100 observations de détections, de tests et de positivité, avec 4 800 observations ajoutées et 159 valeurs révisées.',
+    }, {
+      en: 'Internal measles collection covers 46 onset weeks in 2026 and 1,128 cases. Public export follows the source publication policy.',
+      zh: '麻疹内部采集覆盖 2026 年 46 个出疹周、1,128 例，公开导出按该来源的发布策略管理。',
+      fr: 'La collecte interne de la rougeole couvre 46 semaines de début de l’éruption en 2026 et 1 128 cas. L’exportation publique suit la politique de publication de la source.',
+    }] }, { kind: 'fixed', labelEn: 'Fixed', labelZh: '修复', labelFr: 'Corrections', items: [{
+      en: 'Corrected Ontario’s stored geography to a subdivision of Canada. The official IDTO report remains inaccessible and its access failure is tracked.',
+      zh: '修正安大略省在数据库中的地区层级，明确其父级为加拿大。官方 IDTO 报表仍无法访问，访问失败会继续记录。',
+      fr: 'La hiérarchie géographique enregistrée pour l’Ontario a été corrigée afin de le rattacher au Canada. Le rapport officiel IDTO reste inaccessible et les échecs d’accès sont consignés.',
+    }] }],
+  },
+  {
     version: '0.21.4', date: '2026-12-05',
     titleEn: 'Chinese national bulletins and historical data corrections',
     titleZh: '中国月报中文来源与历史数据修复',

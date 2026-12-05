@@ -2,6 +2,18 @@
 
 This file records release-level changes to the GIDS application and its data operations. Public-facing multilingual notes are also available in the website Changelog.
 
+## [0.21.5] - 2026-12-05
+
+### Improved
+
+- Schedule daily production refreshes for Canada’s CNDSS annual notifications, RVDSS respiratory laboratory data and PHAC measles onset-week monitoring.
+- Extend RVDSS history to 170 weeks and 5,100 observations across detections, tests and positivity. Add 4,800 observations and apply 159 revisions to previously stored values, retaining official archive provenance.
+- Add internal collection of 46 national measles onset weeks in 2026, totaling 1,128 cases. Public export remains governed by the source publication policy.
+
+### Fixed
+
+- Store Ontario as a subdivision of Canada in the relational geography fields. Its IDTO refresh retains the official HTTP 403 access failure until the report becomes available.
+
 ## [0.21.4] - 2026-12-05
 
 ### Improved
