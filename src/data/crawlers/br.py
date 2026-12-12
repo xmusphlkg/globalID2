@@ -559,13 +559,14 @@ class BrazilSINANCrawler(BaseCrawler):
 
     def _request_with_retries(self, url: str) -> bytes:
         last_error = None
-        for attempt in range(1, self.request_retries + 1):
+        attempts = max(4, self.request_retries)
+        for attempt in range(1, attempts + 1):
             try:
                 if attempt > 1:
-                    backoff = 1.0 + (attempt - 1) * 0.25
+                    backoff = min(2 ** (attempt - 1), 8)
                     delay = self.request_delay_seconds + backoff
                     logger.warning(
-                        f"[BR-SINAN] retrying request | url={url} attempt={attempt}/{self.request_retries} "
+                        f"[BR-SINAN] retrying request | url={url} attempt={attempt}/{attempts} "
                         f"backoff={delay:.1f}s"
                     )
                     time.sleep(delay)

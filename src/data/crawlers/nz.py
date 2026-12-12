@@ -86,9 +86,16 @@ DHB_CONTENTS_API_URL = (
 )
 DHB_TOTAL_CSV_MIRRORS = (
     DHB_TOTAL_CSV_URL,
-    DHB_CONTENTS_API_URL,
     "https://cdn.jsdelivr.net/gh/ESR-NZ/Notifiable-Diseases-Annual-Dashboard-@main/data/DHB_Total.csv",
+    DHB_CONTENTS_API_URL,
 )
+
+
+def dhb_mirror_headers(url: str) -> Dict[str, str]:
+    """Return mirror-specific headers so GitHub Contents API serves raw CSV."""
+    if url.startswith("https://api.github.com/"):
+        return {"Accept": "application/vnd.github.raw"}
+    return {}
 DHB_REPOSITORY_URL = "https://github.com/ESR-NZ/Notifiable-Diseases-Annual-Dashboard-"
 DHB_SOURCE_ID = "SRC_NZ_PHS_DHB"
 DHB_JURISDICTIONS = {
@@ -154,25 +161,21 @@ class NewZealandPHFCrawler(BaseCrawler):
 
     def fetch_dhb_annual_rows(self) -> Tuple[List[Dict[str, str]], str]:
         """Fetch the PHF Science licensed annual DHB total dataset."""
-        response = None
-        source_url = DHB_TOTAL_CSV_URL
         last_error: Optional[BaseException] = None
         for url in DHB_TOTAL_CSV_MIRRORS:
             try:
-                response = self.get(url)
-                source_url = url
-                break
-            except requests.RequestException as exc:
+                headers = dhb_mirror_headers(url)
+                response = self.get(url, headers=headers) if headers else self.get(url)
+                return self.parse_dhb_annual_csv(response.content, source_url=url)
+            except (requests.RequestException, RuntimeError, UnicodeDecodeError) as exc:
                 last_error = exc
                 logger.warning(
                     f"[NZ-DHB] annual CSV fetch failed | url={url} "
                     f"error={exc.__class__.__name__}"
                 )
-        if response is None:
-            if last_error is None:
-                raise RuntimeError("[NZ-DHB] PHF annual CSV mirrors failed")
-            raise last_error
-        return self.parse_dhb_annual_csv(response.content, source_url=source_url)
+        if last_error is None:
+            raise RuntimeError("[NZ-DHB] PHF annual CSV mirrors failed")
+        raise last_error
 
     @staticmethod
     def parse_dhb_annual_csv(payload: bytes, *, source_url: str):

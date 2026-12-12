@@ -48,7 +48,16 @@ def main_commit(crawler, repository):
     if repository not in REPOSITORIES:
         raise ValueError("Unknown public source repository")
     url = f"https://github.com/{repository}.git/info/refs?service=git-upload-pack"
-    wire = public_get(crawler, url).content
+    try:
+        wire = public_get(crawler, url).content
+    except requests.HTTPError as exc:
+        status = getattr(exc.response, "status_code", None)
+        if status in {401, 404}:
+            raise requests.HTTPError(
+                f"Public Git repository {repository} is inaccessible (HTTP {status}: private, renamed, or removed)",
+                response=exc.response,
+            ) from exc
+        raise
     prefix = b"001e# service=git-upload-pack\n0000"
     if not wire.startswith(prefix):
         raise ValueError("Unexpected Git ref advertisement")

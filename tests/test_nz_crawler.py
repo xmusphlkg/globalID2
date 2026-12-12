@@ -165,7 +165,7 @@ def test_dhb_annual_rows_fall_back_when_raw_github_fails(monkeypatch):
     monkeypatch.setattr(crawler, "get", fake_get)
     rows, source_url = crawler.fetch_dhb_annual_rows()
 
-    assert calls == list(DHB_TOTAL_CSV_MIRRORS)
+    assert calls == list(DHB_TOTAL_CSV_MIRRORS[:2])
     assert source_url == DHB_TOTAL_CSV_MIRRORS[1]
     assert len(rows) == len(DHB_JURISDICTIONS)
     assert rows[0]["SourceURL"] == DHB_TOTAL_CSV_MIRRORS[1]

@@ -8,6 +8,7 @@ IRIS collection is mostly respiratory newsletters, not its alerts archive.
 from __future__ import annotations
 
 import re
+import time
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
@@ -73,9 +74,22 @@ def fetch_items(*, source_id: str, since: str | None = None, client: Any | None 
     events: dict[str, dict[str, Any]] = {}
     seen_pages: set[tuple[str, ...]] = set()
     for page in range(MAX_PAGES):
-        response = fetch(LIST_URL, params={"search": SOURCES[source_id][0], "page": str(page)}, client=client)
-        soup = BeautifulSoup(response.text, "html.parser")
-        cards = soup.select("article.rw-river-article--report")
+        cards = []
+        soup = None
+        response = None
+        max_empty_attempts = 3 if page == 0 else 1
+        for empty_attempt in range(1, max_empty_attempts + 1):
+            response = fetch(
+                LIST_URL,
+                params={"search": SOURCES[source_id][0], "page": str(page)},
+                timeout=45.0,
+                client=client,
+            )
+            soup = BeautifulSoup(response.text, "html.parser")
+            cards = soup.select("article.rw-river-article--report")
+            if cards or empty_attempt >= max_empty_attempts:
+                break
+            time.sleep(empty_attempt)
         if not cards:
             raise ValueError(f"{source_id}: report archive has no recognizable cards (page {page})")
         ids = tuple(str(card.get("data-id")) for card in cards)

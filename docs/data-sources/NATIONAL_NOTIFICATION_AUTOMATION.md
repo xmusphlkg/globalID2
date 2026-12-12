@@ -16,7 +16,6 @@ manages exactly these source-specific jobs:
 | `th-dds-tableau-daily` | `th_dds_tableau` | Every 30 minutes | Asia/Bangkok |
 | `th-dds-weekly-daily` | `th_dds_weekly` | Every 30 minutes | Asia/Bangkok |
 | `th-doe506-daily` | `th_doe506_monthly` | Every 30 minutes | Asia/Bangkok |
-| `th-id-th-history-daily` | `th_id_th_history` | Every 30 minutes | Asia/Bangkok |
 | `my-moh-std-daily` | `moh_std_annual` | Every 30 minutes | Asia/Kuala_Lumpur |
 | `nl-rivm-notifiable-daily` | `rivm_notifiable_annual` | Every 30 minutes | Europe/Amsterdam |
 | `my-idengue-daily` | `my_idengue_daily` | Every 30 minutes | Asia/Kuala_Lumpur |

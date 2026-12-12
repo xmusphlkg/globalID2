@@ -50,7 +50,16 @@ def monthly_table(payload, result, pmcid):
     if ids.get("pmcid", "").removeprefix("PMC") != pmcid:
         raise ValueError("PMC article identifier differs from the requested bulletin")
     if expected_doi:
-        if ids.get("doi", "").lower() != expected_doi:
+        article_doi = ids.get("doi", "").lower()
+        if article_doi:
+            if article_doi != expected_doi:
+                raise ValueError("PMC article DOI differs from the indexed report")
+        elif not (
+            result.date
+            and result.date.year in {2019, 2020}
+            and ids.get("pmid")
+            and str(ids.get("publisher-id") or "").lower().startswith("ccdcw-")
+        ):
             raise ValueError("PMC article DOI differs from the indexed report")
     else:
         # The 2019–20 reports carry a PMID and PMCID in both RSS and JATS,
@@ -109,6 +118,16 @@ def fetch_monthly_article(crawler, result, *, prefer_archive=False):
     if not pmcid:
         query = urlencode({"db": "pmc", "term": f'"{doi}"[DOI]', "retmode": "json", "retmax": 2})
         search = crawler.get(EUTILS + "esearch.fcgi?" + query).json()["esearchresult"]
+        if str(search["count"]) == "0" and result.date.year in {2019, 2020}:
+            # Early 2019-2020 China CDC Weekly PMC records omit DOI metadata
+            # in JATS and esearch; fall back to an exact journal+month+year query.
+            title_term = (
+                '"China CDC Weekly"[Journal] AND '
+                '"Reported Cases and Deaths of National Notifiable Infectious Diseases"[Title] AND '
+                f'"{result.date.strftime("%B")}"[Title] AND "{result.date.strftime("%Y")}"[Title]'
+            )
+            title_query = urlencode({"db": "pmc", "term": title_term, "retmode": "json", "retmax": 2})
+            search = crawler.get(EUTILS + "esearch.fcgi?" + title_query).json()["esearchresult"]
         if str(search["count"]) != "1" or len(search["idlist"]) != 1:
             raise ValueError("PMC DOI search must identify exactly one article")
         pmcid = str(search["idlist"][0])

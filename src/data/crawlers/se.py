@@ -413,31 +413,69 @@ class SwedenSmiNetCrawler(BaseCrawler):
         raw_dir: Optional[Path] = None,
         timeout: float = 30.0,
         delay: float = 0.2,
+        max_retries: int = 4,
         http_client: Optional[httpx.Client] = None,
     ) -> None:
         super().__init__(
             user_agent="Mozilla/5.0 (compatible; GlobalID/2.0; SE-FHM-SmiNet)",
             timeout=max(1, int(timeout)),
-            max_retries=2,
+            max_retries=max(1, int(max_retries)),
             delay=delay,
         )
         self.index_url = index_url
         self.save_raw = save_raw
         self.raw_dir = Path(raw_dir) if raw_dir else Path("data/raw/se")
-        self.http_client = http_client or httpx.Client(
-            headers={"User-Agent": "Mozilla/5.0 (compatible; GlobalID/2.0; SE-FHM-SmiNet)"},
-            timeout=httpx.Timeout(timeout),
-            follow_redirects=True,
-        )
+        self._client_timeout = timeout
+        self.http_client = http_client or self._new_http_client()
         self._owns_http_client = http_client is None
         self._csv_unavailable_hosts: set[str] = set()
 
-    def _get_response(self, url: str, **kwargs: Any) -> httpx.Response:
-        if self.delay:
-            time.sleep(self.delay)
-        response = self.http_client.get(url, **kwargs)
-        response.raise_for_status()
-        return response
+    def _new_http_client(self) -> httpx.Client:
+        return httpx.Client(
+            headers={"User-Agent": "Mozilla/5.0 (compatible; GlobalID/2.0; SE-FHM-SmiNet)"},
+            timeout=httpx.Timeout(self._client_timeout),
+            follow_redirects=True,
+        )
+
+    def _reset_http_client(self) -> None:
+        if not self._owns_http_client:
+            return
+        try:
+            self.http_client.close()
+        except Exception:
+            pass
+        self.http_client = self._new_http_client()
+
+    def _retry_sleep(self, attempt: int) -> None:
+        time.sleep(min(2 ** (attempt - 1), 8))
+
+    def _get_response(self, url: str, *, retries: Optional[int] = None, **kwargs: Any) -> httpx.Response:
+        attempts = max(1, retries if retries is not None else self.max_retries)
+        for attempt in range(1, attempts + 1):
+            if self.delay:
+                time.sleep(self.delay)
+            try:
+                response = self.http_client.get(url, **kwargs)
+            except httpx.TransportError as exc:
+                if attempt >= attempts:
+                    raise
+                logger.warning(
+                    "[SE-FHM] Transport error; retrying ({}/{}) | url={} error={}",
+                    attempt, attempts - 1, url, exc,
+                )
+                self._reset_http_client()
+                self._retry_sleep(attempt)
+                continue
+            if response.status_code in {429, 500, 502, 503, 504} and attempt < attempts:
+                logger.warning(
+                    "[SE-FHM] Transient HTTP {}; retrying ({}/{}) | url={}",
+                    response.status_code, attempt, attempts - 1, url,
+                )
+                self._retry_sleep(attempt)
+                continue
+            response.raise_for_status()
+            return response
+        raise RuntimeError(f"[SE-FHM] Request exhausted retries: {url}")
 
     def fetch_index_html(self) -> str:
         return self._get_response(self.index_url).text
@@ -491,7 +529,7 @@ class SwedenSmiNetCrawler(BaseCrawler):
         if host in self._csv_unavailable_hosts:
             raise RuntimeError(f"machine CSV host disabled after transport failure: {host}")
         try:
-            response = self._get_response(url)
+            response = self._get_response(url, retries=1)
         except httpx.TransportError:
             if host:
                 self._csv_unavailable_hosts.add(host)

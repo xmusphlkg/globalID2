@@ -230,3 +230,48 @@ def test_new_chinese_national_total_label_stays_distinct_from_subtotals():
     series = SeriesObservationStore()._resolve_series(country_code="CN", source_id="SRC_CN_CDC",
         local_code=None, local_label=frame.RawDiseaseLabel.iloc[0])
     assert [row["id"] for row in series] == ["SER_CN_REPORTED_NOTIFIABLE_TOTAL_MONTHLY"]
+
+
+def test_early_2020_doi_absent_pmc_record_recovers_via_exact_journal_title():
+    report_2020 = CrawlerResult(
+        title="Reported Cases and Deaths of National Notifiable Infectious Diseases — China, January, 2020",
+        url="https://weekly.chinacdc.cn/en/article/doi/10.46234/ccdcw2020.043",
+        date=datetime(2020, 1, 1),
+        year_month="2020 January",
+        metadata={"source": "China CDC Weekly", "doi": "10.46234/ccdcw2020.043"},
+    )
+    xml_2020 = (
+        XML.replace(b"PMC11255609", b"PMC8393062")
+        .replace(
+            b'<article-id pub-id-type="doi">10.46234/ccdcw2024.157</article-id>',
+            b'<article-id pub-id-type="pmid">34594616</article-id>'
+            b'<article-id pub-id-type="publisher-id">ccdcw-2-10-164</article-id>',
+        )
+        .replace(b"China, May 2024", b"China, January, 2020")
+    )
+    doi_miss = Mock()
+    doi_miss.json.return_value = {"esearchresult": {"count": "0", "idlist": []}}
+    title_hit = Mock()
+    title_hit.json.return_value = {"esearchresult": {"count": "1", "idlist": ["8393062"]}}
+    response = SimpleNamespace(content=xml_2020, url=EUTILS + "efetch.fcgi?db=pmc&id=8393062&retmode=xml")
+    crawler = Mock()
+    crawler.get.side_effect = [doi_miss, title_hit, response]
+    assert fetch_monthly_article(crawler, report_2020) == (xml_2020, response.url, "8393062")
+    assert "January" in crawler.get.call_args_list[1].args[0]
+    assert "2020" in crawler.get.call_args_list[1].args[0]
+
+    # A 2024 article lacking a PMC DOI must still be rejected.
+    report_2024 = CrawlerResult(
+        title="Reported Cases and Deaths of National Notifiable Infectious Diseases - China, May 2024",
+        url="https://weekly.chinacdc.cn/en/article/doi/10.46234/ccdcw2024.157",
+        date=datetime(2024, 5, 1),
+        year_month="2024 May",
+        metadata={"source": "China CDC Weekly", "doi": "10.46234/ccdcw2024.157"},
+    )
+    xml_2024_no_doi = XML.replace(
+        b'<article-id pub-id-type="doi">10.46234/ccdcw2024.157</article-id>',
+        b'<article-id pub-id-type="pmid">39035875</article-id>'
+        b'<article-id pub-id-type="publisher-id">ccdcw-6-20-1</article-id>',
+    )
+    with pytest.raises(ValueError, match="DOI"):
+        monthly_table(xml_2024_no_doi, report_2024, "11255609")

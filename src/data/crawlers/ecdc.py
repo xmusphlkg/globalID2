@@ -38,7 +38,13 @@ REUSE_TERMS_URL = "https://www.ecdc.europa.eu/en/publications-data/access-eueea-
 TARGET_COUNTRIES = ECDC_BASELINE_COUNTRY_CODES
 INDICATOR_MEASURES_ENDPOINT = "GetIndicatorMeasuresForHealthTopicDatasetAndPopulation"
 EMPTY_MEASURE_ATTEMPTS = 10
+TRANSIENT_404_ATTEMPTS = 5
 logger = get_logger(__name__)
+
+
+def _is_transient_not_found(exc: BaseException) -> bool:
+    response = getattr(exc, "response", None)
+    return getattr(response, "status_code", None) == 404
 
 
 def _empty_indicator_measures(endpoint: str, payload: dict) -> bool:
@@ -203,9 +209,32 @@ class ECDCAtlasCrawler(BaseCrawler):
                     if measure.get("Id") is not None:
                         self._measure_routes[int(measure["Id"])] = route
 
+    def clear_measure_route(self, endpoint: str, params: dict) -> None:
+        if endpoint == "GetMeasureResultsForTimeUnitAndGeoRegion":
+            measure_id = params.get("measureId")
+            if measure_id is not None:
+                self._measure_routes.pop(int(measure_id), None)
+
     def _json(self, path: str, **params) -> dict:
+        not_found_attempts = 0
         for attempt in range(1, EMPTY_MEASURE_ATTEMPTS + 1):
-            response = self.get_atlas_response(path, params)
+            while True:
+                try:
+                    response = self.get_atlas_response(path, params)
+                    break
+                except Exception as exc:
+                    if not _is_transient_not_found(exc):
+                        raise
+                    not_found_attempts += 1
+                    if not_found_attempts >= TRANSIENT_404_ATTEMPTS:
+                        raise
+                    self.clear_measure_route(path, params)
+                    backoff = min(2 * not_found_attempts, 8)
+                    logger.warning(
+                        "ECDC returned transient HTTP 404; retry {}/{} after {}s | endpoint={} params={}",
+                        not_found_attempts, TRANSIENT_404_ATTEMPTS - 1, backoff, path, params,
+                    )
+                    time.sleep(backoff)
             payload = response.json()
             if not isinstance(payload, dict):
                 raise ECDCContractError(f"ECDC {path} returned a non-object payload")

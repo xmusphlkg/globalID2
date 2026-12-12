@@ -15,10 +15,12 @@ from src.data.crawlers.ecdc import (
     EMPTY_MEASURE_ATTEMPTS,
     DEFAULT_SCOPE,
     TOPIC_CONTRACTS,
+    TRANSIENT_404_ATTEMPTS,
     ECDCAtlasCrawler,
     ECDCContractError,
     _annual_count_measure,
     _empty_indicator_measures,
+    _is_transient_not_found,
     _text,
 )
 from src.core import get_logger
@@ -47,10 +49,32 @@ async def collect(
     crawler = ECDCAtlasCrawler(country_code)
 
     async def request(endpoint, **params):
+        not_found_attempts = 0
         for attempt in range(1, EMPTY_MEASURE_ATTEMPTS + 1):
-            response = await asyncio.to_thread(
-                crawler.get_atlas_response, endpoint, params
-            )
+            while True:
+                try:
+                    response = await asyncio.to_thread(
+                        crawler.get_atlas_response, endpoint, params
+                    )
+                    break
+                except Exception as exc:
+                    if not _is_transient_not_found(exc):
+                        raise
+                    not_found_attempts += 1
+                    if not_found_attempts >= TRANSIENT_404_ATTEMPTS:
+                        raise
+                    crawler.clear_measure_route(endpoint, params)
+                    backoff = min(2 * not_found_attempts, 8)
+                    logger.warning(
+                        "ECDC returned transient HTTP 404; retry {}/{} after {}s | country={} endpoint={} params={}",
+                        not_found_attempts,
+                        TRANSIENT_404_ATTEMPTS - 1,
+                        backoff,
+                        country_code,
+                        endpoint,
+                        params,
+                    )
+                    await asyncio.sleep(backoff)
             # Retain unsuccessful metadata responses too. Offline organization
             # selects the last response for these exact parameters.
             await writer.write(

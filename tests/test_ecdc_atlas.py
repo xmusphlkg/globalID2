@@ -249,3 +249,56 @@ def test_result_uses_replica_that_advertised_measure(monkeypatch):
     endpoint = "GetMeasureResultsForTimeUnitAndGeoRegion"
     crawler.get_atlas_response(endpoint, params)
     get.assert_called_with(API_BASE + endpoint, params=params, cookies={"INGRESSCOOKIE": "route-a"})
+
+
+def test_ecdc_retries_transient_404_and_clears_pinned_route(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    import requests
+    from src.data.crawlers import ecdc
+
+    err_resp = requests.Response()
+    err_resp.status_code = 404
+    not_found = requests.HTTPError("404 Client Error: Not Found", response=err_resp)
+    ok_resp = SimpleNamespace(json=lambda: {"MeasureResults": []}, cookies={})
+    calls = []
+
+    def fake_get(url, **kwargs):
+        calls.append((url, kwargs))
+        if len(calls) == 1:
+            raise not_found
+        return ok_resp
+
+    sleep = Mock()
+    monkeypatch.setattr(ecdc.time, "sleep", sleep)
+    crawler = ECDCAtlasCrawler("NL")
+    crawler._measure_routes[101] = "stale-route"
+    monkeypatch.setattr(crawler, "get", fake_get)
+
+    payload = crawler._json("GetMeasureResultsForTimeUnitAndGeoRegion", measureId=101, timeUnit="Y", geoCode="NL")
+    assert payload == {"MeasureResults": []}
+    assert len(calls) == 2
+    assert calls[0][1].get("cookies") == {"INGRESSCOOKIE": "stale-route"}
+    assert "cookies" not in calls[1][1]
+    sleep.assert_called_once_with(2)
+    crawler.session.close()
+
+
+def test_ecdc_permanent_404_fails_closed_after_bounded_retries(monkeypatch):
+    from unittest.mock import Mock
+    import requests
+    from src.data.crawlers import ecdc
+
+    err_resp = requests.Response()
+    err_resp.status_code = 404
+    not_found = requests.HTTPError("404 Client Error: Not Found", response=err_resp)
+    sleep = Mock()
+    monkeypatch.setattr(ecdc.time, "sleep", sleep)
+    crawler = ECDCAtlasCrawler("NL")
+    get = Mock(side_effect=not_found)
+    monkeypatch.setattr(crawler, "get", get)
+
+    with pytest.raises(requests.HTTPError):
+        crawler._json("GetHealthTopicsForDataset", datasetId=27)
+    assert get.call_count == ecdc.TRANSIENT_404_ATTEMPTS
+    crawler.session.close()

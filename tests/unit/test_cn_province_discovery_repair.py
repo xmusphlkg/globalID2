@@ -271,7 +271,13 @@ def test_novel_influenza_table_obeys_september_2025_definition(month, expected):
 
 def test_json_html_listing_extracts_official_report_links(monkeypatch):
     import json
-    cfg = replace(province_configs()["CN-SD"], max_index_pages=1)
+    cfg = replace(
+        province_configs()["CN-SD"],
+        index_url="http://jkj.shandong.gov.cn/api-gateway/jpaas-publish-server/front/page/build/unit",
+        index_post_data=(),
+        index_json_html_path=("data", "html"),
+        max_index_pages=1,
+    )
     monkeypatch.setattr(module, "province_configs", lambda *_: {"CN-SD": cfg})
     body = json.dumps({"data": {"html": '<a href="/zwgk/yqxx/report.html">山东省2026年9月法定报告传染病疫情通报</a>'}})
     links = ProvinceMonthlyReportCrawler(session=Responses({cfg.index_url: body})).discover("CN-SD")
@@ -279,12 +285,48 @@ def test_json_html_listing_extracts_official_report_links(monkeypatch):
     assert links[0].url == "http://jkj.shandong.gov.cn/zwgk/yqxx/report.html"
 
 
+def test_shandong_post_pagination_pages_sdjk2501_and_stops_when_exhausted(monkeypatch):
+    cfg = replace(province_configs()["CN-SD"], max_index_pages=3)
+    monkeypatch.setattr(module, "province_configs", lambda *_: {"CN-SD": cfg})
+
+    class PostSession(Responses):
+        def __init__(self):
+            super().__init__({})
+            self.posts = []
+
+        def post(self, url, data=None, **kwargs):
+            self.posts.append((url, dict(data or {})))
+            page = (data or {}).get("currpage")
+            if page == "1":
+                html = '<a href="/art/2026/10/28/art_393078_11689.html?xxgkhide=1">山东省2026年9月法定报告传染病疫情通报</a>'
+            elif page == "2":
+                html = '<a href="/art/2025/2/10/art_393078_11708.html?xxgkhide=1">山东省2025年1月法定报告传染病疫情通报</a>'
+            else:
+                html = "<div>empty</div>"
+            self.bodies[url] = html
+            return self.get(url)
+
+    session = PostSession()
+    links = ProvinceMonthlyReportCrawler(session=session).discover("CN-SD")
+    assert [link.report_date for link in links] == [date(2025, 1, 1), date(2026, 9, 1)]
+    assert [p[1]["currpage"] for p in session.posts] == ["1", "2", "3"]
+    assert all(p[1]["infotypeId"] == "SDJK2501" for p in session.posts)
+
+
 def test_nested_json_pagination_cannot_change_epidemic_column():
     import json
     from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
-    from src.data.crawlers.cn_province_adapters.shandong import _listing_url
-    first, second = _listing_url(1), _listing_url(2)
+    def listing_url(page: int) -> str:
+        query = {
+            "paramJson": json.dumps({
+                "pageNo": page,
+                "search": json.dumps({"xxgkId": "SDJB-25-03"}),
+            })
+        }
+        return "http://jkj.shandong.gov.cn/api-gateway/jpaas-publish-server/front/page/build/unit?" + urlencode(query)
+
+    first, second = listing_url(1), listing_url(2)
     assert ProvinceMonthlyReportCrawler._is_column_page(second, first)
     parts = urlsplit(second)
     query = parse_qs(parts.query)

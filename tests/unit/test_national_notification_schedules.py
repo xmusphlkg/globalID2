@@ -11,7 +11,7 @@ from src.core.source_scopes import canonicalize_task_source
 HALF_HOUR_JOB_IDS = {
     "kr-kdca-monthly-daily", "kr-kdca-region-annual-daily", "kr-kdca-death-annual-daily",
     "th-dds-tableau-daily", "th-dds-weekly-daily", "th-doe506-daily",
-    "th-id-th-history-daily", "my-moh-std-daily", "nl-rivm-notifiable-daily",
+    "my-moh-std-daily", "nl-rivm-notifiable-daily",
     "my-idengue-daily", "my-who-flunet-daily", "my-who-gho-daily",
     "nl-rivm-virological-daily",
 }
@@ -38,7 +38,7 @@ def test_jobs_have_distinct_sources_and_publication_checks():
     desired = setup.desired_jobs()
     assert set(desired) == {
         "kr-kdca-monthly-daily", "kr-kdca-region-annual-daily", "kr-kdca-death-annual-daily",
-        "th-dds-tableau-daily", "th-dds-weekly-daily", "th-doe506-daily", "th-id-th-history-daily",
+        "th-dds-tableau-daily", "th-dds-weekly-daily", "th-doe506-daily",
         "my-moh-std-daily", "nl-rivm-notifiable-daily", "my-idengue-daily", "my-who-flunet-daily",
         "my-who-gho-daily", "nl-rivm-virological-daily", "nl-rivm-respiratory-daily",
     }

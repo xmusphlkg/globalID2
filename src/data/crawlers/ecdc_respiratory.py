@@ -113,7 +113,7 @@ def parse_csv(payload, *, country_code, dataset, provenance=None, as_of=None):
 
 class ECDCRespiratoryCrawler(BaseCrawler):
     def __init__(self):
-        super().__init__(timeout=60, max_retries=2, delay=0.1)
+        super().__init__(timeout=60, max_retries=4, delay=0.1)
         configure_session(self.session)
 
     async def crawl(self, **kwargs):

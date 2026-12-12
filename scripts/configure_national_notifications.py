@@ -100,12 +100,6 @@ def desired_jobs() -> dict[str, dict[str, object]]:
             "daily_time": None, "timezone": "Asia/Bangkok",
             "notes": "Recheck published closed-year Report 506 history and revisions. This historical source does not replace a current DDS feed; unknown cells remain unknown.",
         },
-        "th-id-th-history-daily": {
-            **shared, "name": "Thailand ID_TH Archive 30-Minute Revision Check",
-            "country_code": "TH", "source": "th_id_th_history",
-            "daily_time": None, "timezone": "Asia/Bangkok",
-            "notes": "Check the user-curated ID_TH archive latest Git commit/tree and fetch only missing or changed Git blobs. Preserve national source weeks, cases and deaths separately; historical calendars and date basis remain unverified, and source-year storage anchors must not be graphed as weekly dates.",
-        },
         "my-moh-std-daily": {
             **shared, "name": "Malaysia MOH STD 30-Minute Publication Check",
             "country_code": "MY", "source": "moh_std_annual",

@@ -613,27 +613,47 @@ class ProvinceMonthlyReportCrawler:
             return self._discover_json_index(config)
         links: dict[tuple[date, str], MonthlyReportLink] = {}
         budget = max(1, min(24, config.max_index_pages))
-        index_urls = list(dict.fromkeys((config.index_url, *config.archive_index_urls)))
-        if config.pagination_url_template:
-            for page in range(1, budget):
-                candidate = config.pagination_url_template.format(page=page)
-                if self._is_column_page(candidate, config.index_url) and candidate not in index_urls:
-                    index_urls.append(candidate)
-        visited: set[str] = set()
+        base_post_data = dict(config.index_post_data) if config.index_post_data else None
+        post_paginated = bool(
+            base_post_data
+            and config.index_page_parameter
+            and config.index_page_parameter in base_post_data
+            and not config.pagination_url_template
+        )
+        index_requests: list[tuple[str, dict[str, str] | None]] = []
+        if post_paginated:
+            for page in range(1, budget + 1):
+                index_requests.append((config.index_url, {**base_post_data, config.index_page_parameter: str(page)}))
+            for archive_url in config.archive_index_urls:
+                index_requests.append((archive_url, dict(base_post_data)))
+        else:
+            index_urls = list(dict.fromkeys((config.index_url, *config.archive_index_urls)))
+            if config.pagination_url_template:
+                for page in range(1, budget):
+                    candidate = config.pagination_url_template.format(page=page)
+                    if self._is_column_page(candidate, config.index_url) and candidate not in index_urls:
+                        index_urls.append(candidate)
+            index_requests = [(url, dict(base_post_data) if base_post_data else None) for url in index_urls]
+        visited: set[tuple[str, tuple[tuple[str, str], ...]]] = set()
         failures: list[Exception] = []
         current_month = datetime.now(ZoneInfo(config.timezone)).date().replace(day=1)
-        while index_urls and len(visited) < budget:
-            index_url = index_urls.pop(0)
-            if index_url in visited:
+        while index_requests and len(visited) < budget:
+            index_url, post_data = index_requests.pop(0)
+            visit_key = (index_url, tuple(sorted(post_data.items())) if post_data else ())
+            if visit_key in visited:
                 continue
-            visited.add(index_url)
+            visited.add(visit_key)
+            before_count = len(links)
             try:
-                response = self._get(index_url, data=dict(config.index_post_data)) if config.index_post_data else self._get(index_url)
+                response = self._get(index_url, data=post_data) if post_data is not None else self._get(index_url)
             except (requests.RequestException, ValueError) as exc:
                 failures.append(exc)
                 self.discovery_diagnostics.append({"url": index_url, "status": "failed", "error": str(exc)})
                 continue
-            self.discovery_diagnostics.append({"url": response.url, "status": "fetched"})
+            diag = {"url": response.url, "status": "fetched"}
+            if post_paginated and post_data is not None:
+                diag["page"] = post_data.get(config.index_page_parameter)
+            self.discovery_diagnostics.append(diag)
             index_content: bytes | str = response.content
             if config.index_json_html_path:
                 fragment = response.json()
@@ -670,11 +690,12 @@ class ProvinceMonthlyReportCrawler:
                     continue
                 # Only documented index filenames, or a same-file next-page
                 # query, are eligible. Article links never expand the crawl.
-                if self._is_column_page(url, response.url) and (
+                next_visit_key = (url, tuple(sorted(base_post_data.items())) if base_post_data else ())
+                if not post_paginated and self._is_column_page(url, response.url) and (
                     re.search(r"(?:下一页|下页|next)", title, re.I)
                     or re.fullmatch(r"(?:index|list|nav_list)_\d+\.(?:s?html?)", urlsplit(url).path.rsplit("/", 1)[-1], re.I)
-                ) and url not in visited and url not in index_urls:
-                    index_urls.append(url)
+                ) and next_visit_key not in visited and all(req_url != url for req_url, _ in index_requests):
+                    index_requests.append((url, dict(base_post_data) if base_post_data else None))
                 match = MONTH_PATTERN.search(title)
                 if not match or "传染病" not in title or "全国" in title:
                     continue
@@ -689,7 +710,9 @@ class ProvinceMonthlyReportCrawler:
                 links[(report_date, url)] = MonthlyReportLink(
                     jurisdiction_code, report_date, title, url
                 )
-        if index_urls:
+            if post_paginated and len(links) == before_count and index_url == config.index_url:
+                index_requests = [(u, d) for u, d in index_requests if u != config.index_url]
+        if index_requests:
             self.discovery_diagnostics.append({"status": "page_budget_reached", "budget": budget})
         if not links and failures and len(failures) == len(visited):
             raise failures[0]

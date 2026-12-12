@@ -318,7 +318,7 @@ def parse_ben_payload(payload, *, source_url, reference=None):
 class ArgentinaBENCrawler(BaseCrawler):
     def __init__(self, *, archive_dir=None, cache_max_age_days=1, **kwargs):
         self.cache_max_age_days = float(cache_max_age_days)
-        super().__init__(timeout=60, delay=0.15, max_retries=2)
+        super().__init__(timeout=60, delay=0.15, max_retries=4)
         self.archive_dir = Path(archive_dir or DEFAULT_ARCHIVE)
 
     def discover(self, *, start_year=HISTORY_START_YEAR, end_year=None):
@@ -344,6 +344,9 @@ class ArgentinaBENCrawler(BaseCrawler):
                     if not year or int(start_year) <= int(year.group()) <= int(end_year or 9999):
                         queue.append(item["url"])
         if not references:
+            if failures:
+                detail = f" ({len(failures)} index fetch failure(s): {failures[0]['error']})"
+                raise ArgentinaBENContractError("No official BEN PDF links discovered" + detail)
             raise ArgentinaBENContractError("No official BEN PDF links discovered")
         return list(references.values()), indexes, failures
 

@@ -97,3 +97,15 @@ def test_public_git_transport_uses_no_netrc_or_redirects(monkeypatch):
         github_public.public_get(SimpleNamespace(), "https://outside.example/somewhere")
     with pytest.raises(ValueError, match="Unknown"):
         github_public.main_commit(SimpleNamespace(), "outside/other")
+
+
+def test_inaccessible_public_repo_raises_clear_http_error():
+    resp = requests.Response()
+    resp.status_code = 401
+    err = requests.HTTPError("401 Client Error: Unauthorized", response=resp)
+
+    def get(url, **kwargs):
+        raise err
+
+    with pytest.raises(requests.HTTPError, match="inaccessible \\(HTTP 401"):
+        github_public.main_commit(SimpleNamespace(get=get), "xmusphlkg/ID_TH")

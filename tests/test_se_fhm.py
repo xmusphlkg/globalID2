@@ -426,3 +426,43 @@ def test_se_mapping_is_source_scoped_and_leaves_ambiguous_categories_unmapped():
         "Penicillinresistenta pneumokocker",
         "Viral meningoencefalit",
     }
+
+
+def test_se_crawler_retries_transient_tls_connect_error(monkeypatch):
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        if len(calls) < 3:
+            raise httpx.ConnectError("[SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol")
+        return httpx.Response(200, text="<html>ok</html>")
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    crawler = SwedenSmiNetCrawler(delay=0, max_retries=4, http_client=client)
+    monkeypatch.setattr(crawler, "_retry_sleep", lambda _attempt: None)
+    try:
+        response = crawler._get_response(PAGE_URL)
+        assert response.status_code == 200
+        assert len(calls) == 3
+    finally:
+        crawler.close()
+        client.close()
+
+
+def test_se_crawler_raises_after_exhausting_transport_retries(monkeypatch):
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        raise httpx.ConnectError("persistent tls drop")
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    crawler = SwedenSmiNetCrawler(delay=0, max_retries=3, http_client=client)
+    monkeypatch.setattr(crawler, "_retry_sleep", lambda _attempt: None)
+    try:
+        with pytest.raises(httpx.ConnectError):
+            crawler._get_response(PAGE_URL)
+        assert len(calls) == 3
+    finally:
+        crawler.close()
+        client.close()

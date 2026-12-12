@@ -69,6 +69,7 @@ class BaseCrawler(ABC):
         """
         self.config = get_config()
         self.timeout = timeout
+        self.max_retries = max_retries
         self.delay = delay
 
         # Configure HTTP session
@@ -105,24 +106,37 @@ class BaseCrawler(ABC):
         assert_source_access()
         time.sleep(self.delay)
         
-        try:
-            response = self.session.get(url, timeout=kwargs.pop("timeout", self.timeout), **kwargs)
-            history = getattr(response, "history", None) or []
-            first_response = history[0] if history else response
-            original_request = getattr(first_response, "request", None)
-            request_url = getattr(original_request, "url", None) or requests.Request(
-                "GET", url, params=kwargs.get("params"),
-            ).prepare().url
-            response._content = capture_sync(
-                response.content, response.url, response.headers.get("content-type", ""),
-                request_url=request_url, status_code=response.status_code,
-            )
-            response.raise_for_status()
-            logger.debug(f"GET {url} - Status: {response.status_code}")
-            return response
-        except requests.RequestException as e:
-            logger.error(f"[{self.__class__.__name__}] GET failed | url={url} error={e}")
-            raise
+        request_timeout = kwargs.pop("timeout", self.timeout)
+        attempts = max(1, self.max_retries)
+        for attempt in range(1, attempts + 1):
+            try:
+                response = self.session.get(url, timeout=request_timeout, **kwargs)
+                history = getattr(response, "history", None) or []
+                first_response = history[0] if history else response
+                original_request = getattr(first_response, "request", None)
+                request_url = getattr(original_request, "url", None) or requests.Request(
+                    "GET", url, params=kwargs.get("params"),
+                ).prepare().url
+                response._content = capture_sync(
+                    response.content, response.url, response.headers.get("content-type", ""),
+                    request_url=request_url, status_code=response.status_code,
+                )
+                response.raise_for_status()
+                logger.debug(f"GET {url} - Status: {response.status_code}")
+                return response
+            except (requests.exceptions.ChunkedEncodingError, requests.exceptions.ContentDecodingError) as e:
+                if attempt >= attempts:
+                    logger.error(f"[{self.__class__.__name__}] GET failed | url={url} error={e}")
+                    raise
+                backoff = min(2 ** (attempt - 1), 4)
+                logger.warning(
+                    f"[{self.__class__.__name__}] GET body read interrupted; retrying "
+                    f"({attempt}/{attempts - 1}) | url={url} backoff={backoff}s error={e}"
+                )
+                time.sleep(backoff)
+            except requests.RequestException as e:
+                logger.error(f"[{self.__class__.__name__}] GET failed | url={url} error={e}")
+                raise
 
     def post(self, url: str, **kwargs) -> requests.Response:
         """
